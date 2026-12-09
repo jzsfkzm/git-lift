@@ -1,8 +1,7 @@
 import { Box, Text, useInput } from 'ink';
 import { useCallback, useMemo, useState } from 'react';
 import type { Branch } from '../git/branches.js';
-import type { HistoryRow } from '../git/history.js';
-import { formatAge } from './format-age.js';
+import { GraphLine } from './graph.js';
 import { moveSelection, scrollAmount } from './navigation.js';
 import { Pane, PANE_CHROME_ROWS } from './pane.js';
 import { SelectList } from './select-list.js';
@@ -13,9 +12,13 @@ import { splitColumns, type ViewProps } from './view.js';
 export const BRANCHES_HINTS =
   'enter checkout · n new · R rename · d/D delete · m merge';
 
+/** Commits the graph goes back. Older ones only matter in ancient branches. */
+const GRAPH_LIMIT = 500;
+
 /**
- * Every branch of the repository on the left, the history of the selected one
- * on the right.
+ * Every branch of the repository on the left. On the right the graph of how
+ * they all relate: where they forked, what was merged, how far apart they
+ * are. The selected branch stands out in it and is scrolled into view.
  */
 export function BranchesView({
   repository,
@@ -41,17 +44,36 @@ export function BranchesView({
   const selected = indexOfCursor(list, cursor, current);
   const branch = list[selected];
 
-  const ref = branch?.ref;
-  const loadHistory = useMemo(
-    () =>
-      ref === undefined ? undefined : () => repository.getHistory({ ref }),
-    [repository, ref],
+  const loadGraph = useCallback(
+    () => repository.getHistory({ limit: GRAPH_LIMIT }),
+    [repository],
   );
-  const history = useLoader(loadHistory, revision);
+  const graph = useLoader(loadGraph, revision);
+  const rows = graph.value ?? [];
+  const remoteBranches = useMemo(
+    () =>
+      new Set(
+        (branches.value ?? [])
+          .filter((candidate) => candidate.kind === 'remote')
+          .map((candidate) => candidate.name),
+      ),
+    [branches.value],
+  );
 
   const columns = splitColumns(width);
   const listHeight = Math.max(0, height - PANE_CHROME_ROWS);
-  const scroll = useScroll(ref ?? '', history.value?.length ?? 0, listHeight);
+  // Row of the commit the selected branch points at, or -1 when the graph
+  // does not go back that far.
+  const tipRow = rows.findIndex((row) => row.commit?.oid === branch?.oid);
+  const scroll = useScroll(
+    // Start over when another branch is selected, and when its tip moves.
+    `${branch?.ref ?? ''}:${tipRow}`,
+    rows.length,
+    listHeight,
+    // A tip on the first page is in view without scrolling. Further down,
+    // show it with some of what leads up to it.
+    tipRow < listHeight ? 0 : tipRow - Math.floor(listHeight / 3),
+  );
 
   const remoteOnly = (action: string) => {
     notify({
@@ -170,17 +192,22 @@ export function BranchesView({
         )}
       </Pane>
       <Pane
-        title={branch ? `History · ${branch.name}` : 'History'}
+        title={graphTitle(branch, tipRow, graph.value !== undefined)}
         width={columns.right}
         height={height}
       >
-        {history.error ? (
-          <Text color="red">{history.error}</Text>
+        {graph.error ? (
+          <Text color="red">{graph.error}</Text>
         ) : (
-          (history.value ?? [])
+          rows
             .slice(scroll.offset, scroll.offset + listHeight)
             .map((row, index) => (
-              <HistoryLine key={scroll.offset + index} row={row} />
+              <GraphLine
+                key={scroll.offset + index}
+                row={row}
+                remoteBranches={remoteBranches}
+                highlighted={branch}
+              />
             ))
         )}
       </Pane>
@@ -226,25 +253,16 @@ function BranchLabel({ branch }: { branch: Branch }) {
   );
 }
 
-function HistoryLine({ row }: { row: HistoryRow }) {
-  const { graph, commit } = row;
+function graphTitle(
+  branch: Branch | undefined,
+  tipRow: number,
+  isLoaded: boolean,
+): string {
+  if (!branch || !isLoaded) {
+    return 'Graph';
+  }
 
-  return (
-    <Text wrap="truncate-end">
-      <Text color="magenta">{graph}</Text>
-      {commit && (
-        <>
-          {' '}
-          <Text color="yellow">{commit.hash}</Text>
-          {commit.refs.length > 0 && (
-            <Text color="cyan">{` (${commit.refs.join(', ')})`}</Text>
-          )}{' '}
-          {commit.subject}
-          <Text dimColor>
-            {` · ${commit.author}, ${formatAge(commit.committedAt)}`}
-          </Text>
-        </>
-      )}
-    </Text>
-  );
+  return tipRow === -1
+    ? `Graph · ${branch.name} is older than the last ${GRAPH_LIMIT} commits`
+    : `Graph · ${branch.name}`;
 }

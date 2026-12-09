@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from '@jest/globals';
 import { cleanup } from 'ink-testing-library';
+import { execFileSync } from 'node:child_process';
 import { renderApp } from '../test/render-app.js';
 import { keys } from '../test/render-ui.js';
 import {
@@ -40,6 +41,28 @@ describe('BranchesView', () => {
       expect(ui.screen()).toMatch(/Branches \(\d+\)/);
     });
     return ui;
+  }
+
+  /**
+   * Adds empty commits named `commit <first>` to `commit <last>` to `main`,
+   * all in one git process. `commit 1` starts the history.
+   */
+  function addCommits(first: number, last: number) {
+    const stream = Array.from({ length: last - first + 1 }, (_, index) => {
+      const message = `commit ${first + index}`;
+      return [
+        'commit refs/heads/main',
+        `committer Test Author <author@example.com> ${1_700_000_000 + index} +0000`,
+        `data ${message.length}`,
+        message,
+        ...(index === 0 && first > 1 ? ['from refs/heads/main^0'] : []),
+        '',
+      ].join('\n');
+    }).join('\n');
+    execFileSync('git', ['fast-import', '--quiet'], {
+      cwd: repo.dir,
+      input: stream,
+    });
   }
 
   const currentBranch = async (target: TempRepo = repo) =>
@@ -91,7 +114,7 @@ describe('BranchesView', () => {
       const ui = await open();
 
       expect(ui.pane('Branches')).toEqual(['No branches yet']);
-      expect(ui.pane('History')).toEqual([]);
+      expect(ui.pane('Graph')).toEqual([]);
     });
 
     it('still lists the branches on a detached HEAD', async () => {
@@ -129,29 +152,33 @@ describe('BranchesView', () => {
     });
   });
 
-  describe('history', () => {
-    it('shows the commits of the selected branch', async () => {
-      await createBranches();
-      const ui = await open();
+  describe('graph', () => {
+    /** The rows of the graph, with every commit hash replaced by `#`. */
+    const graph = (ui: Awaited<ReturnType<typeof open>>) =>
+      ui.pane('Graph').map((row) => row.replace(/[0-9a-f]{7}/, '#'));
 
+    it('draws every branch in one graph, wherever the cursor is', async () => {
+      await createBranches();
+      await repo.write('main.txt', '');
+      await repo.commitAll('work on main');
+      const expected = [
+        '● # (* main) work on main · Test Author, now',
+        '│ ● # (topic) work on topic · Test Author, now',
+        '│╱',
+        '● # first commit · Test Author, now',
+      ];
+      const ui = await open();
       await waitFor(() => {
-        expect(ui.pane('History · main')).toEqual([
-          expect.stringMatching(
-            /^\* [0-9a-f]{7} \(HEAD -> main\) first commit · Test Author, now$/,
-          ),
-        ]);
+        expect(ui.screen()).toContain('Graph · main');
+        expect(graph(ui)).toEqual(expected);
       });
 
       await ui.press(keys.down);
 
       await waitFor(() => {
-        expect(ui.pane('History · topic')).toEqual([
-          expect.stringMatching(/^\* [0-9a-f]{7} \(topic\) work on topic · /),
-          expect.stringMatching(
-            /^\* [0-9a-f]{7} \(HEAD -> main\) first commit/,
-          ),
-        ]);
+        expect(ui.screen()).toContain('Graph · topic');
       });
+      expect(graph(ui)).toEqual(expected);
     });
 
     it('draws how merged branches joined', async () => {
@@ -163,50 +190,101 @@ describe('BranchesView', () => {
       const ui = await open();
 
       await waitFor(() => {
-        expect(
-          ui
-            .pane('History · main')
-            .map((row) => row.replace(/[0-9a-f]{7}/, '#')),
-        ).toEqual([
-          expect.stringMatching(/^\* # \(HEAD -> main\) Merge branch 'topic'/),
-          '|\\',
-          expect.stringMatching(/^\| \* # \(topic\) work on topic/),
-          expect.stringMatching(/^\* \| # work on main/),
-          '|/',
-          expect.stringMatching(/^\* # first commit/),
+        expect(graph(ui)).toEqual([
+          expect.stringMatching(/^● # \(\* main\) Merge branch 'topic'/),
+          '│╲',
+          expect.stringMatching(/^│ ● # \(topic\) work on topic/),
+          expect.stringMatching(/^● │ # work on main/),
+          '│╱',
+          expect.stringMatching(/^● # first commit/),
         ]);
       });
     });
 
-    it('scrolls a long history', async () => {
+    it('labels remote branches and tags, and a detached HEAD', async () => {
+      await createBranches();
+      const clone = await cloneTempRepo(repo);
+      others.push(clone);
+      await clone.git('tag', 'v1.0');
+      await clone.git('switch', '--quiet', '--detach', 'origin/topic');
+
+      const ui = await open(clone);
+
+      await waitFor(() => {
+        expect(graph(ui)).toEqual([
+          expect.stringMatching(/^● # \(HEAD, origin\/topic\) work on topic/),
+          expect.stringMatching(
+            /^● # \(tag: v1\.0, origin\/main, main\) first commit/,
+          ),
+        ]);
+      });
+    });
+
+    it('scrolls to where the selected branch is', async () => {
       repo = await createTempRepo();
-      for (let number = 1; number <= 40; number++) {
-        await repo.git(
-          'commit',
-          '--quiet',
-          '--allow-empty',
-          '--message',
-          `commit ${number}`,
-        );
-      }
+      await repo.write('file.txt', '');
+      await repo.commitAll('commit 1');
+      await repo.git('branch', 'old');
+      addCommits(2, 60);
       const ui = await open();
       await waitFor(() => {
-        expect(ui.pane('History · main')[0]).toContain('commit 40');
+        expect(ui.pane('Graph · main')[0]).toContain('(* main) commit 60');
+      });
+      expect(ui.screen()).not.toContain('(old)');
+
+      await ui.press(keys.down);
+
+      await waitFor(() => {
+        const rows = ui.pane('Graph · old');
+        expect(rows.at(-1)).toContain('(old) commit 1 ·');
+        // With what leads up to it, as far as that fits.
+        expect(rows[0]).toContain('commit 24 ·');
+      });
+
+      await ui.press(keys.up);
+      await waitFor(() => {
+        expect(ui.pane('Graph · main')[0]).toContain('(* main) commit 60');
+      });
+    });
+
+    it('scrolls with J/K and page up/down', async () => {
+      repo = await createTempRepo();
+      addCommits(1, 40);
+      const ui = await open();
+      await waitFor(() => {
+        expect(ui.pane('Graph · main')[0]).toContain('commit 40');
       });
 
       await ui.press('J');
       await waitFor(() => {
-        expect(ui.pane('History · main')[0]).toContain('commit 37');
+        expect(ui.pane('Graph · main')[0]).toContain('commit 37');
       });
 
       await ui.press(keys.pageDown);
       await waitFor(() => {
-        expect(ui.pane('History · main').at(-1)).toContain('commit 1 ·');
+        expect(ui.pane('Graph · main').at(-1)).toContain('commit 1 ·');
       });
 
       await ui.press(keys.pageUp, 'K');
       await waitFor(() => {
-        expect(ui.pane('History · main')[0]).toContain('commit 40');
+        expect(ui.pane('Graph · main')[0]).toContain('commit 40');
+      });
+    });
+
+    it('says so when a branch is older than what the graph covers', async () => {
+      repo = await createTempRepo();
+      await repo.write('file.txt', '');
+      await repo.commitAll('commit 1');
+      await repo.git('branch', 'ancient');
+      addCommits(2, 501);
+      const ui = await open();
+
+      await ui.press('k');
+
+      await waitFor(() => {
+        expect(ui.screen()).toContain(
+          'Graph · ancient is older than the last 500 commits',
+        );
       });
     });
   });

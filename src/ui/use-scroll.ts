@@ -9,17 +9,22 @@ export type Scroll = {
 
 /**
  * Tracks how far a text of `total` lines is scrolled inside `pageSize` rows.
- * The position starts over at the top whenever `resetKey` changes, i.e. when
- * the pane shows something else.
+ * The position starts over whenever `resetKey` changes, i.e. when the pane
+ * shows something else or should show another part of it. It starts over at
+ * the top, or at `startAt` for content whose interesting part is further down.
  */
 export function useScroll(
   resetKey: string,
   total: number,
   pageSize: number,
+  startAt = 0,
 ): Scroll {
-  const [state, setState] = useState({ key: resetKey, offset: 0 });
+  const [state, setState] = useState({ key: resetKey, offset: startAt });
   const max = Math.max(0, total - pageSize);
-  const offset = state.key === resetKey ? Math.min(state.offset, max) : 0;
+  const offset = Math.max(
+    0,
+    Math.min(state.key === resetKey ? state.offset : startAt, max),
+  );
 
   return {
     offset,
