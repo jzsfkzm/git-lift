@@ -24,8 +24,19 @@ export async function createTempDir(): Promise<string> {
 /** Creates a real, empty git repository on branch `main`. */
 export async function createTempRepo(): Promise<TempRepo> {
   const dir = await createTempDir();
+  await runGit(['init', '--quiet', '--initial-branch=main'], { cwd: dir });
+  return tempRepoAt(dir);
+}
+
+/** Clones `origin` into a new directory, with `origin` as its remote. */
+export async function cloneTempRepo(origin: TempRepo): Promise<TempRepo> {
+  const dir = await createTempDir();
+  await runGit(['clone', '--quiet', origin.dir, '.'], { cwd: dir });
+  return tempRepoAt(dir);
+}
+
+function tempRepoAt(dir: string): TempRepo {
   const git = (...args: string[]) => runGit(args, { cwd: dir });
-  await git('init', '--quiet', '--initial-branch=main');
 
   return {
     dir,

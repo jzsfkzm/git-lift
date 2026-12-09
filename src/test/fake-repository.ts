@@ -35,6 +35,7 @@ export function createFakeRepository(
     getDiff: jest.fn<Repository['getDiff']>().mockResolvedValue(''),
     commit: jest.fn<Repository['commit']>().mockResolvedValue(),
     amend: jest.fn<Repository['amend']>().mockResolvedValue(),
+    getBranches: jest.fn<Repository['getBranches']>().mockResolvedValue([]),
   };
 }
 
