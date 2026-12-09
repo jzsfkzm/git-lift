@@ -31,6 +31,7 @@ export function createFakeRepository(
     unstage: jest.fn<Repository['unstage']>().mockResolvedValue(),
     stageAll: jest.fn<Repository['stageAll']>().mockResolvedValue(),
     unstageAll: jest.fn<Repository['unstageAll']>().mockResolvedValue(),
+    discard: jest.fn<Repository['discard']>().mockResolvedValue(),
   };
 }
 

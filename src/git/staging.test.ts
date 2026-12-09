@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from '@jest/globals';
-import { rm } from 'node:fs/promises';
+import { readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { createTempRepo, type TempRepo } from '../test/temp-repo.js';
 import { openRepository } from './repository.js';
@@ -191,6 +191,56 @@ describe('staging operations', () => {
       await expect(repository.stage(['missing.txt'])).rejects.toThrow(
         "pathspec 'missing.txt' did not match any files",
       );
+    });
+  });
+
+  describe('discard', () => {
+    const read = (file: string) => readFile(path.join(repo.dir, file), 'utf8');
+
+    it('restores a modified and a deleted file', async () => {
+      await repo.write('changed.txt', 'one\n');
+      await repo.write('removed.txt', 'one\n');
+      await repo.commitAll('add files');
+      await repo.write('changed.txt', 'two\n');
+      await rm(path.join(repo.dir, 'removed.txt'));
+      const repository = await openRepository(repo.dir);
+      const { files } = await repository.getStatus();
+
+      for (const file of files) {
+        await repository.discard(file);
+      }
+
+      expect((await repository.getStatus()).files).toEqual([]);
+      await expect(read('changed.txt')).resolves.toBe('one\n');
+      await expect(read('removed.txt')).resolves.toBe('one\n');
+    });
+
+    it('keeps what is already staged', async () => {
+      await repo.write('file.txt', 'one\n');
+      await repo.commitAll('add file');
+      await repo.write('file.txt', 'two\n');
+      await repo.git('add', 'file.txt');
+      await repo.write('file.txt', 'three\n');
+      const repository = await openRepository(repo.dir);
+
+      await repository.discard({ path: 'file.txt', index: 'M' });
+
+      await expect(read('file.txt')).resolves.toBe('two\n');
+      expect((await repository.getStatus()).files).toMatchObject([
+        { path: 'file.txt', index: 'M', worktree: '.' },
+      ]);
+    });
+
+    it('deletes an untracked file and nothing else', async () => {
+      await repo.write('scratch/a.txt', '');
+      await repo.write('scratch/b.txt', '');
+      const repository = await openRepository(repo.dir);
+
+      await repository.discard({ path: 'scratch/a.txt', index: '?' });
+
+      expect((await repository.getStatus()).files).toMatchObject([
+        { path: 'scratch/b.txt' },
+      ]);
     });
   });
 });
