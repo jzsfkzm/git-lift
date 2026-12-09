@@ -9,6 +9,11 @@ export type Branch = {
   kind: 'local' | 'remote';
   /** Whether this is the branch that is checked out. */
   current: boolean;
+  /**
+   * Whether the remote this branch is from calls it its default branch: the
+   * one that `origin/HEAD` points at. Never the case for a local branch.
+   */
+  remoteDefault: boolean;
   /** Commit the branch points at. */
   oid: string;
   /** Full ref of the branch this one tracks, e.g. `refs/remotes/origin/main`. */
@@ -107,19 +112,24 @@ export function createBranchOperations(git: Git): BranchOperations {
 
 /** Parses the output of `git for-each-ref` in `FORMAT`. */
 export function parseBranches(output: string): Branch[] {
-  const branches: Branch[] = [];
+  const records = output
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => {
+      const fields = line.split('\0');
+      if (fields.length !== FIELDS.length) {
+        throw new Error(`Unexpected branch record: ${JSON.stringify(line)}`);
+      }
 
-  for (const line of output.split('\n')) {
-    if (!line) {
-      continue;
-    }
+      return fields;
+    });
 
-    const fields = line.split('\0');
-    if (fields.length !== FIELDS.length) {
-      throw new Error(`Unexpected branch record: ${JSON.stringify(line)}`);
-    }
+  // `origin/HEAD` is not a branch. It points at one: the default branch of
+  // the remote.
+  const pointedAt = new Set(records.map(([, , , , symref = '']) => symref));
 
-    const [
+  return records.flatMap(
+    ([
       head = '',
       ref = '',
       name = '',
@@ -129,29 +139,30 @@ export function parseBranches(output: string): Branch[] {
       track = '',
       committedAt = '',
       subject = '',
-    ] = fields;
+    ]) => {
+      if (symref) {
+        return [];
+      }
 
-    // `origin/HEAD` only points at the default branch of the remote.
-    if (symref) {
-      continue;
-    }
-
-    branches.push({
-      ref,
-      name,
-      kind: ref.startsWith('refs/remotes/') ? 'remote' : 'local',
-      current: head === '*',
-      oid,
-      upstream: upstream || undefined,
-      upstreamGone: track === 'gone',
-      ahead: countIn(track, /ahead (\d+)/),
-      behind: countIn(track, /behind (\d+)/),
-      subject,
-      committedAt: Number(committedAt),
-    });
-  }
-
-  return branches;
+      const kind = ref.startsWith('refs/remotes/') ? 'remote' : 'local';
+      return [
+        {
+          ref,
+          name,
+          kind,
+          current: head === '*',
+          remoteDefault: kind === 'remote' && pointedAt.has(ref),
+          oid,
+          upstream: upstream || undefined,
+          upstreamGone: track === 'gone',
+          ahead: countIn(track, /ahead (\d+)/),
+          behind: countIn(track, /behind (\d+)/),
+          subject,
+          committedAt: Number(committedAt),
+        },
+      ];
+    },
+  );
 }
 
 /** Reads a count out of e.g. `ahead 2, behind 1`; 0 when it is not there. */

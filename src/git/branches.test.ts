@@ -196,6 +196,28 @@ describe('branch operations', () => {
       ]);
     });
 
+    it('knows the default branch of a remote, whatever it is called', async () => {
+      await repo.write('file.txt', '');
+      await repo.commitAll('first commit');
+      await repo.git('branch', 'earlier');
+      await repo.git('branch', '--move', 'main', 'trunk');
+      const clone = await cloneTempRepo(repo);
+      others.push(clone);
+      const repository = await openRepository(clone.dir);
+
+      expect(
+        (await repository.getBranches()).map((branch) => [
+          branch.name,
+          branch.remoteDefault,
+        ]),
+      ).toEqual([
+        // A local branch is nobody's default, also when it tracks one.
+        ['trunk', false],
+        ['origin/earlier', false],
+        ['origin/trunk', true],
+      ]);
+    });
+
     it('notices an upstream that no longer exists', async () => {
       await repo.write('file.txt', '');
       await repo.commitAll('first commit');
