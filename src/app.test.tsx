@@ -173,4 +173,70 @@ describe('App', () => {
       expect(ui.screen()).not.toContain('Nothing is staged to commit');
     });
   });
+
+  describe('asking the remotes which branches they still have', () => {
+    it('happens once, and again with r', async () => {
+      await createRepo();
+      await repo.write('file.txt', 'two\n');
+      const getStaleBranches = jest
+        .fn<Repository['getStaleBranches']>()
+        .mockResolvedValue({ stale: [], failed: [] });
+      const ui = await renderApp(repo, 'staging', {
+        overrides: { getStaleBranches },
+      });
+      await waitFor(() => {
+        expect(ui.pane('Unstaged')).toEqual(['❯ M file.txt']);
+      });
+
+      // Neither an operation nor another view is a reason to ask again.
+      await ui.press(' ');
+      await waitFor(() => {
+        expect(ui.pane('Staged')).toEqual(['❯ M file.txt']);
+      });
+      await ui.press('1');
+      await waitFor(() => {
+        expect(ui.screen()).toContain('Branches (1)');
+      });
+      expect(getStaleBranches).toHaveBeenCalledTimes(1);
+
+      await ui.press('r');
+
+      expect(getStaleBranches).toHaveBeenCalledTimes(2);
+    });
+
+    it('stops when the app goes away', async () => {
+      await createRepo();
+      let signal: AbortSignal | undefined;
+      const ui = await renderApp(repo, 'branches', {
+        overrides: {
+          getStaleBranches: (options) => {
+            signal = options?.signal;
+            // A remote that never answers.
+            return new Promise(() => {});
+          },
+        },
+      });
+      await waitFor(() => {
+        expect(signal?.aborted).toBe(false);
+      });
+
+      ui.unmount();
+
+      expect(signal?.aborted).toBe(true);
+    });
+
+    it('says what went wrong when it fails altogether', async () => {
+      await createRepo();
+
+      const ui = await renderApp(repo, 'branches', {
+        overrides: {
+          getStaleBranches: () => Promise.reject(new Error('index is locked')),
+        },
+      });
+
+      await waitFor(() => {
+        expect(ui.screen()).toContain('index is locked');
+      });
+    });
+  });
 });

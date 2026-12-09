@@ -12,6 +12,11 @@ export type ViewProps = {
   isActive: boolean;
   /** Goes up whenever the repository may have changed: time to reload. */
   revision: number;
+  /**
+   * Remote branches whose branch is gone from the remote, as full refs.
+   * Empty until the remotes have answered.
+   */
+  staleBranches: ReadonlySet<string>;
   /** Space the view has to fill, in terminal cells. */
   width: number;
   height: number;

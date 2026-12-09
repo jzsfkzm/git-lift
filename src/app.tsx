@@ -6,6 +6,7 @@ import type { BranchInfo } from './git/status.js';
 import { PromptLine, type Prompt } from './ui/prompt.js';
 import { useLoader } from './ui/use-loader.js';
 import { useOperations, type Message } from './ui/use-operations.js';
+import { useStaleBranches } from './ui/use-stale-branches.js';
 import { VIEWS, type ViewId } from './ui/views.js';
 
 /** Most lines of a message shown at once; the rest of it is cut. */
@@ -33,6 +34,9 @@ export function App({ repository, initialView }: AppProps) {
   const loadStatus = useCallback(() => repository.getStatus(), [repository]);
   const status = useLoader(loadStatus, revision);
 
+  const [remoteRequest, setRemoteRequest] = useState(0);
+  const staleBranches = useStaleBranches(repository, remoteRequest, notify);
+
   useInput(
     (input) => {
       const target = VIEWS.find((candidate) => candidate.key === input);
@@ -41,6 +45,8 @@ export function App({ repository, initialView }: AppProps) {
         setViewId(target.id);
       } else if (input === 'r') {
         reload();
+        // What the remotes have may have changed as well.
+        setRemoteRequest((count) => count + 1);
       } else if (input === 'q') {
         exit();
       }
@@ -93,6 +99,7 @@ export function App({ repository, initialView }: AppProps) {
         status={status.value}
         isActive={interactive && !prompt}
         revision={revision}
+        staleBranches={staleBranches}
         width={columns}
         height={viewHeight}
         run={run}

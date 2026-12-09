@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from '@jest/globals';
 import { cleanup } from 'ink-testing-library';
 import { execFileSync } from 'node:child_process';
+import { openRepository } from '../git/repository.js';
 import { renderApp } from '../test/render-app.js';
 import { keys } from '../test/render-ui.js';
 import {
@@ -64,6 +65,10 @@ describe('BranchesView', () => {
       input: stream,
     });
   }
+
+  /** The rows of the graph, with every commit hash replaced by `#`. */
+  const graph = (ui: Awaited<ReturnType<typeof open>>) =>
+    ui.pane('Graph').map((row) => row.replace(/[0-9a-f]{7}/, '#'));
 
   const currentBranch = async (target: TempRepo = repo) =>
     (await target.git('branch', '--show-current')).trim();
@@ -152,11 +157,155 @@ describe('BranchesView', () => {
     });
   });
 
-  describe('graph', () => {
-    /** The rows of the graph, with every commit hash replaced by `#`. */
-    const graph = (ui: Awaited<ReturnType<typeof open>>) =>
-      ui.pane('Graph').map((row) => row.replace(/[0-9a-f]{7}/, '#'));
+  describe('remote branches that are gone from the remote', () => {
+    /**
+     * A clone that still has `origin/topic`, with a commit that nothing else
+     * has, after `topic` was deleted on the remote. Nothing was fetched or
+     * pruned since. `main` is checked out.
+     */
+    async function createGone() {
+      await createBranches();
+      const clone = await cloneTempRepo(repo);
+      others.push(clone);
+      await repo.git('branch', '--quiet', '--delete', '--force', 'topic');
+      return clone;
+    }
 
+    it('are hidden from the list and from the graph', async () => {
+      const ui = await open(await createGone());
+
+      // Once the remote has answered.
+      await waitFor(() => {
+        expect(ui.screen()).toContain('Branches (2) · 1 gone (h)');
+        expect(ui.pane('Branches')).toEqual(['❯ * main', '    origin/main']);
+        expect(graph(ui)).toEqual([
+          expect.stringMatching(/^● # \(\* main, origin\/main\) first commit/),
+        ]);
+      });
+    });
+
+    it('leave the local branch of the same name where it is', async () => {
+      const clone = await createGone();
+      await clone.git('branch', '--quiet', 'topic', 'origin/topic');
+
+      const ui = await open(clone);
+
+      await waitFor(() => {
+        expect(ui.pane('Branches')).toEqual([
+          '❯ * main',
+          '    topic',
+          '    origin/main',
+        ]);
+        // The commit is still there, but not under the name that is gone.
+        expect(graph(ui)).toEqual([
+          expect.stringMatching(/^● # \(topic\) work on topic/),
+          expect.stringMatching(/^● # \(\* main, origin\/main\) first commit/),
+        ]);
+      });
+    });
+
+    it('come back with h, marked as gone, and go again with h', async () => {
+      const ui = await open(await createGone());
+      await waitFor(() => {
+        expect(ui.screen()).toContain('Branches (2) · 1 gone (h)');
+      });
+
+      await ui.press('h');
+
+      await waitFor(() => {
+        expect(ui.pane('Branches')).toEqual([
+          '❯ * main',
+          '    origin/main',
+          '    origin/topic (gone)',
+        ]);
+        expect(graph(ui)).toEqual([
+          expect.stringMatching(/^● # \(origin\/topic\) work on topic/),
+          expect.stringMatching(/^● # \(\* main, origin\/main\) first commit/),
+        ]);
+      });
+      // The key stays in the title, to hide them again.
+      expect(ui.screen()).toContain('Branches (3) · 1 gone (h)');
+
+      await ui.press('h');
+
+      await waitFor(() => {
+        expect(ui.pane('Branches')).toEqual(['❯ * main', '    origin/main']);
+        expect(ui.screen()).not.toContain('work on topic');
+      });
+    });
+
+    it('are found out about with r', async () => {
+      await createBranches();
+      const clone = await cloneTempRepo(repo);
+      others.push(clone);
+      const { getStaleBranches } = await openRepository(clone.dir);
+      const asked: Promise<unknown>[] = [];
+      const ui = await renderApp(clone, 'branches', {
+        overrides: {
+          getStaleBranches: (options) => {
+            const answer = getStaleBranches(options);
+            asked.push(answer);
+            return answer;
+          },
+        },
+      });
+      // The remote has answered once, while it still had the branch.
+      await waitFor(() => {
+        expect(asked).toHaveLength(1);
+      });
+      await asked[0];
+      await repo.git('branch', '--quiet', '--delete', '--force', 'topic');
+
+      await ui.press('r');
+
+      await waitFor(() => {
+        expect(ui.pane('Branches')).toEqual(['❯ * main', '    origin/main']);
+      });
+      expect(asked).toHaveLength(2);
+    });
+
+    it('stay in view, with the reason, while the remote cannot be asked', async () => {
+      const clone = await createGone();
+      await clone.git('remote', 'set-url', 'origin', '/no/such/repository');
+
+      const ui = await open(clone);
+
+      await waitFor(() => {
+        expect(ui.screen()).toContain(
+          "Could not ask origin for its branches: '/no/such/repository' does",
+        );
+      });
+      expect(ui.pane('Branches')).toEqual([
+        '❯ * main',
+        '    origin/main',
+        '    origin/topic',
+      ]);
+    });
+
+    it('do not take the local branches that followed them along', async () => {
+      const clone = await createGone();
+      await clone.git('branch', '--quiet', 'topic', 'origin/topic');
+      // Now git itself knows that the remote branch is gone.
+      await clone.git('fetch', '--quiet', '--prune');
+
+      const ui = await open(clone);
+
+      expect(ui.pane('Branches')).toEqual([
+        '❯ * main',
+        '    topic (upstream gone)',
+        '    origin/main',
+      ]);
+      expect(ui.screen()).not.toContain('gone (h)');
+      await waitFor(() => {
+        expect(graph(ui)).toEqual([
+          expect.stringMatching(/^● # \(topic\) work on topic/),
+          expect.stringMatching(/^● # \(\* main, origin\/main\) first commit/),
+        ]);
+      });
+    });
+  });
+
+  describe('graph', () => {
     it('draws every branch in one graph, wherever the cursor is', async () => {
       await createBranches();
       await repo.write('main.txt', '');

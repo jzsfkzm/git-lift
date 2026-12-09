@@ -16,14 +16,19 @@ export const BRANCHES_HINTS =
 const GRAPH_LIMIT = 500;
 
 /**
- * Every branch of the repository on the left. On the right the graph of how
+ * The branches of the repository on the left. On the right the graph of how
  * they all relate: where they forked, what was merged, how far apart they
  * are. The selected branch stands out in it and is scrolled into view.
+ *
+ * Those are the local branches and the branches that the remotes have. A
+ * remote branch that is gone from its remote lingers in the repository until
+ * it is pruned; it stays out of both panes unless asked for.
  */
 export function BranchesView({
   repository,
   isActive,
   revision,
+  staleBranches,
   width,
   height,
   run,
@@ -33,31 +38,50 @@ export function BranchesView({
   // The cursor stays on a branch, not on a row: branches come and go around
   // it. Until the user moves it, it is on the branch that is checked out.
   const [cursor, setCursor] = useState<{ ref: string; index: number }>();
+  const [showGone, setShowGone] = useState(false);
 
   const loadBranches = useCallback(
     () => repository.getBranches(),
     [repository],
   );
   const branches = useLoader(loadBranches, revision);
-  const list = branches.value ?? [];
+  const all = branches.value;
+  const gone = useMemo(
+    () => (all ?? []).filter((candidate) => staleBranches.has(candidate.ref)),
+    [all, staleBranches],
+  );
+  const list = useMemo(
+    () =>
+      (all ?? []).filter(
+        (candidate) => showGone || !staleBranches.has(candidate.ref),
+      ),
+    [all, staleBranches, showGone],
+  );
   const current = list.find((candidate) => candidate.current);
   const selected = indexOfCursor(list, cursor, current);
   const branch = list[selected];
 
+  // What the list leaves out, the graph leaves out too. Joined into a
+  // string so that the graph only loads again when the set changes.
+  const excluded = showGone ? '' : [...staleBranches].join('\n');
   const loadGraph = useCallback(
-    () => repository.getHistory({ limit: GRAPH_LIMIT }),
-    [repository],
+    () =>
+      repository.getHistory({
+        limit: GRAPH_LIMIT,
+        exclude: excluded ? excluded.split('\n') : [],
+      }),
+    [repository, excluded],
   );
   const graph = useLoader(loadGraph, revision);
   const rows = graph.value ?? [];
   const remoteBranches = useMemo(
     () =>
       new Set(
-        (branches.value ?? [])
+        (all ?? [])
           .filter((candidate) => candidate.kind === 'remote')
           .map((candidate) => candidate.name),
       ),
-    [branches.value],
+    [all],
   );
 
   const columns = splitColumns(width);
@@ -92,6 +116,8 @@ export function BranchesView({
         setCursor(target && { ref: target.ref, index: moved });
       } else if (scrolled !== undefined) {
         scroll.scrollBy(scrolled);
+      } else if (input === 'h') {
+        setShowGone(!showGone);
       } else if (!branch) {
         // Every other key acts on the selected branch.
       } else if (key.return) {
@@ -172,7 +198,7 @@ export function BranchesView({
   return (
     <Box width={width} height={height}>
       <Pane
-        title={`Branches (${list.length})`}
+        title={listTitle(list.length, gone.length)}
         width={columns.left}
         height={height}
         isFocused={isActive}
@@ -186,7 +212,9 @@ export function BranchesView({
             height={listHeight}
             showCursor={isActive}
             getKey={(item) => item.ref}
-            renderItem={(item) => <BranchLabel branch={item} />}
+            renderItem={(item) => (
+              <BranchLabel branch={item} isGone={staleBranches.has(item.ref)} />
+            )}
             emptyText={branches.value ? 'No branches yet' : 'Loading…'}
           />
         )}
@@ -232,7 +260,14 @@ function indexOfCursor(
     : index;
 }
 
-function BranchLabel({ branch }: { branch: Branch }) {
+function BranchLabel({
+  branch,
+  isGone,
+}: {
+  branch: Branch;
+  /** Whether this is a remote branch that its remote no longer has. */
+  isGone: boolean;
+}) {
   // Same colors as `git branch --all`.
   const color = branch.current
     ? 'green'
@@ -249,6 +284,7 @@ function BranchLabel({ branch }: { branch: Branch }) {
       {branch.ahead > 0 && <Text color="green">{` ↑${branch.ahead}`}</Text>}
       {branch.behind > 0 && <Text color="red">{` ↓${branch.behind}`}</Text>}
       {branch.upstreamGone && <Text dimColor> (upstream gone)</Text>}
+      {isGone && <Text dimColor> (gone)</Text>}
     </>
   );
 }
@@ -265,4 +301,12 @@ function graphTitle(
   return tipRow === -1
     ? `Graph · ${branch.name} is older than the last ${GRAPH_LIMIT} commits`
     : `Graph · ${branch.name}`;
+}
+
+function listTitle(shown: number, gone: number): string {
+  // The key is named here: it only matters when there is something to show.
+  // Kept short, so that it still fits when the terminal is 80 columns wide.
+  return gone > 0
+    ? `Branches (${shown}) · ${gone} gone (h)`
+    : `Branches (${shown})`;
 }
