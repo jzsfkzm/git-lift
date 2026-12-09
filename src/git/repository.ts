@@ -1,5 +1,6 @@
 import { createBranchOperations, type BranchOperations } from './branches.js';
 import { createHistoryOperations, type HistoryOperations } from './history.js';
+import { createRemoteOperations, type RemoteOperations } from './remotes.js';
 import { runGit, type Git } from './run-git.js';
 import { createStagingOperations, type StagingOperations } from './staging.js';
 import { createStashOperations, type StashOperations } from './stashes.js';
@@ -11,7 +12,8 @@ export type Repository = {
 } & StagingOperations &
   BranchOperations &
   HistoryOperations &
-  StashOperations;
+  StashOperations &
+  RemoteOperations;
 
 /**
  * Opens the repository containing `cwd`.
@@ -23,6 +25,10 @@ export async function openRepository(cwd: string): Promise<Repository> {
 
   // Status paths are relative to the top level, so every command runs there.
   const git: Git = (...args) => runGit(args, { cwd: root });
+  const gitUntil =
+    (signal: AbortSignal): Git =>
+    (...args) =>
+      runGit(args, { cwd: root, signal });
 
   return {
     root,
@@ -30,5 +36,6 @@ export async function openRepository(cwd: string): Promise<Repository> {
     ...createBranchOperations(git),
     ...createHistoryOperations(git),
     ...createStashOperations(git),
+    ...createRemoteOperations(git, gitUntil),
   };
 }
