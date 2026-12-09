@@ -1,6 +1,12 @@
-import { Box, Text, useApp, useInput, useStdin } from 'ink';
+import { useApp, useInput, useStdin } from 'ink';
+import type { Repository } from './git/repository.js';
+import { StatusView } from './ui/status-view.js';
 
-export function App() {
+export type AppProps = {
+  repository: Repository;
+};
+
+export function App({ repository }: AppProps) {
   const { exit } = useApp();
   // Without a TTY (piped input, CI) there are no key presses to listen for.
   const { isRawModeSupported: interactive } = useStdin();
@@ -14,10 +20,5 @@ export function App() {
     { isActive: interactive },
   );
 
-  return (
-    <Box flexDirection="column">
-      <Text bold>git-cli</Text>
-      {interactive && <Text dimColor>q quit</Text>}
-    </Box>
-  );
+  return <StatusView repository={repository} interactive={interactive} />;
 }

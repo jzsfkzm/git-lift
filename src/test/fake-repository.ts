@@ -1,0 +1,48 @@
+import { jest } from '@jest/globals';
+import type { Repository } from '../git/repository.js';
+import type { BranchInfo, FileStatus } from '../git/status.js';
+
+export type FakeStatus = {
+  branch?: Partial<BranchInfo>;
+  files?: FileStatus[];
+};
+
+/**
+ * An in-memory `Repository` that always reports the given status and records
+ * calls. It does not simulate git: use a temp repo to test real behavior.
+ */
+export function createFakeRepository(
+  status: FakeStatus = {},
+): jest.Mocked<Repository> {
+  return {
+    root: '/work/demo',
+    getStatus: jest.fn<Repository['getStatus']>().mockResolvedValue({
+      branch: {
+        head: 'main',
+        oid: 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678',
+        upstream: undefined,
+        ahead: 0,
+        behind: 0,
+        ...status.branch,
+      },
+      files: status.files ?? [],
+    }),
+    stage: jest.fn<Repository['stage']>().mockResolvedValue(),
+    unstage: jest.fn<Repository['unstage']>().mockResolvedValue(),
+  };
+}
+
+/** Builds a `FileStatus` from a two-letter code such as `.M`, `A.` or `??`. */
+export function fileStatus(
+  code: string,
+  path: string,
+  origPath?: string,
+): FileStatus {
+  return {
+    path,
+    ...(origPath === undefined ? {} : { origPath }),
+    index: code[0] as FileStatus['index'],
+    worktree: code[1] as FileStatus['worktree'],
+    conflicted: code.includes('U'),
+  };
+}

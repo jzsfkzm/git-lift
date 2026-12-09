@@ -4,10 +4,12 @@ import { parseArgs } from 'node:util';
 import { render } from 'ink';
 import { App } from './app.js';
 import { errorMessage } from './error-message.js';
+import { openRepository } from './git/repository.js';
 
 const USAGE = `Usage: git-cli [options]
 
-Interactive terminal UI for everyday git operations.
+Interactive terminal UI for everyday git operations. Run it inside a git
+repository to review its changes and stage or unstage files.
 
 Options:
   -h, --help     Show this help
@@ -48,7 +50,15 @@ async function main(argv: string[]): Promise<number> {
     return 0;
   }
 
-  const app = render(<App />);
+  let repository;
+  try {
+    repository = await openRepository(process.cwd());
+  } catch (error) {
+    process.stderr.write(`git-cli: ${errorMessage(error)}\n`);
+    return 1;
+  }
+
+  const app = render(<App repository={repository} />);
   await app.waitUntilExit();
   return 0;
 }
