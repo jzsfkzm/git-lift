@@ -18,9 +18,13 @@ reworked for a terminal and a keyboard.
 Each view fills the terminal and is made of panes: lists on the left, the
 detail of the selected item on the right. Only one view is on screen at a time.
 
-The Branches view leaves out local branches whose upstream is gone, i.e. that
-were deleted on the remote: from the list and from the graph. `h` shows them.
-The branch that is checked out is never left out.
+The Branches view is about two kinds of branches: every local one, and the
+ones that are on a remote. A remote branch that was deleted there lingers in
+the repository as `origin/<name>` until it is pruned. The view leaves it out
+of the list and of the graph; `h` shows it. To know what is gone the app asks
+the remotes when it starts and on `r` (`git ls-remote`: nothing is fetched or
+pruned). Until they answer, and when they cannot be asked, the view shows
+what git knows.
 
 ## Commands
 
@@ -68,6 +72,7 @@ src/
     history.ts         Commit log with its graph, of one ref or of all branches
     stashes.ts         List, save, apply, pop, drop, show
     refs.ts            Resolves a ref to a commit
+    remotes.ts         Finds the remote branches that a remote no longer has
   ui/                Ink components and hooks
     views.ts           The list of views. Register a new view here
     view.ts            `ViewProps`: what the app hands to a view
@@ -77,6 +82,8 @@ src/
     graph.tsx          Rows of the branch graph: lines, commits, ref labels
     use-loader.ts      Loads data, again when the repository changes
     use-operations.ts  Runs operations one at a time, tracks their outcome
+    use-stale-branches.ts
+                       Asks the remotes what is gone: at the start, and on `r`
     navigation.ts, use-scroll.ts, scroll-window.ts, format-age.ts
   test/              Helpers for tests, excluded from the build
 ```
@@ -89,8 +96,15 @@ Tests live next to the code they cover, as `*.test.ts` or `*.test.tsx`.
   through a shell, so nothing needs quoting or escaping.
 - Git runs behind a full-screen UI and must never wait for the user. `runGit`
   disables terminal prompts and makes the editor a no-op, so a command that
-  wants a message keeps the one git proposes. Do not add a command that needs
-  an answer on the terminal.
+  wants a message keeps the one git proposes. It also runs git in a session
+  that has no terminal, with nothing on its standard input: ssh, gpg or a hook
+  cannot ask either, and fail with the reason instead. Do not add a command
+  that needs an answer on the terminal.
+- A command that talks to a remote can take forever. Run it with a `signal`
+  (`gitUntil` in `repository.ts`) that carries a time limit and aborts when the
+  app goes away, as `getStaleBranches` does. Never make a view wait for one,
+  and do not tie it to `revision`, or it runs after every operation: see
+  `use-stale-branches.ts`.
 - Parse machine formats (`--porcelain`, `-z`, `--format=...`), never the text
   git prints for people. That text changes with the git version and locale.
 - UI code does not call `runGit`. It receives a `Repository` and uses that. To
@@ -149,6 +163,9 @@ Tests live next to the code they cover, as `*.test.ts` or `*.test.tsx`.
   wait for that result to be on screen first.
 - To make one operation fail or hang, pass it in `overrides` of `renderApp`.
   There is no fake repository.
+- A remote is another temporary repository. Point its URL at a path that does
+  not exist to make it fail. To make it hang, give it an `ssh://` URL and set
+  `core.sshCommand` to `sleep 30 #`.
 - The tests feed keys to a fake stdin. After changing how keys or the screen
   are handled, also run the built CLI in a real terminal. When a script drives
   it through a pty, the script must keep reading the output: an app that cannot
