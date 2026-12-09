@@ -9,7 +9,7 @@ import { openRepository } from './git/repository.js';
 const USAGE = `Usage: git-cli [options]
 
 Interactive terminal UI for everyday git operations. Run it inside a git
-repository to review its changes and stage or unstage files.
+repository to work with its branches, its staging area and its stashes.
 
 Options:
   -h, --help     Show this help
