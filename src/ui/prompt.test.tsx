@@ -1,0 +1,189 @@
+import { afterEach, describe, expect, it, jest } from '@jest/globals';
+import { cleanup } from 'ink-testing-library';
+import { keys, renderUi } from '../test/render-ui.js';
+import { waitFor } from '../test/wait-for.js';
+import { PromptLine, type Prompt } from './prompt.js';
+
+afterEach(cleanup);
+
+describe('text prompt', () => {
+  function open(options: Partial<Extract<Prompt, { kind: 'text' }>> = {}) {
+    const onSubmit = jest.fn<(value: string) => void>();
+    const onClose = jest.fn<() => void>();
+    const ui = renderUi(
+      <PromptLine
+        prompt={{ kind: 'text', label: 'Name', onSubmit, ...options }}
+        onClose={onClose}
+      />,
+    );
+    return { ...ui, onSubmit, onClose };
+  }
+
+  it('shows the label, what was typed and how to answer', async () => {
+    const { type, screen } = open();
+
+    await type('hello');
+
+    await waitFor(() => {
+      expect(screen()).toBe('Name: hello  enter confirm · esc cancel');
+    });
+  });
+
+  it('submits the trimmed text on enter, after closing', async () => {
+    const { type, press, onSubmit, onClose } = open();
+
+    await type('  my branch ');
+    await press(keys.enter);
+
+    expect(onSubmit).toHaveBeenCalledWith('my branch');
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onClose.mock.invocationCallOrder[0]).toBeLessThan(
+      onSubmit.mock.invocationCallOrder[0] ?? 0,
+    );
+  });
+
+  it('does not submit an empty answer', async () => {
+    const { type, press, onSubmit, onClose } = open();
+
+    await type('   ');
+    await press(keys.enter);
+
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('submits an empty answer when that is allowed', async () => {
+    const { press, onSubmit } = open({ allowEmpty: true });
+
+    await press(keys.enter);
+
+    expect(onSubmit).toHaveBeenCalledWith('');
+  });
+
+  it('closes without submitting on escape', async () => {
+    const { type, press, onSubmit, onClose } = open();
+
+    await type('abc');
+    await press(keys.escape);
+
+    await waitFor(() => {
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it('edits at the cursor', async () => {
+    const { type, press, onSubmit } = open();
+
+    await type('helo');
+    await press(keys.left);
+    await type('l');
+    await press(keys.left, keys.left, keys.left, keys.backspace);
+    await type('J');
+    await press(keys.right, keys.right, keys.right, keys.right, keys.right);
+    await type('!');
+    await press(keys.enter);
+
+    expect(onSubmit).toHaveBeenCalledWith('Jello!');
+  });
+
+  it('starts from the initial value, with the cursor at its end', async () => {
+    const { type, press, onSubmit } = open({ initialValue: 'topic' });
+
+    await type('-2');
+    await press(keys.enter);
+
+    expect(onSubmit).toHaveBeenCalledWith('topic-2');
+  });
+
+  it('jumps to the ends and clears up to the cursor', async () => {
+    const { type, press, onSubmit } = open({ initialValue: 'middle' });
+
+    await press(keys.ctrlA);
+    await type('<');
+    await press(keys.ctrlE);
+    await type('>');
+    await press(keys.left, keys.ctrlU);
+    await press(keys.enter);
+
+    expect(onSubmit).toHaveBeenCalledWith('>');
+  });
+
+  it('keeps pasted text on one line', async () => {
+    const { press, onSubmit } = open();
+
+    await press('\u001B[200~first line\n  second line\u001B[201~');
+    await press(keys.enter);
+
+    await waitFor(() => {
+      expect(onSubmit).toHaveBeenCalledWith('first line second line');
+    });
+  });
+
+  it('submits at an enter that arrives together with the text before it', async () => {
+    const { press, onSubmit } = open();
+
+    await press('typed while busy\rand more');
+
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(onSubmit).toHaveBeenCalledWith('typed while busy');
+  });
+
+  it('keeps up with keys that arrive faster than it renders', async () => {
+    const { stdin, press, onSubmit } = open();
+
+    for (const character of 'quick') {
+      stdin.write(character);
+    }
+    await press(keys.enter);
+
+    expect(onSubmit).toHaveBeenCalledWith('quick');
+  });
+});
+
+describe('confirm prompt', () => {
+  function open() {
+    const onConfirm = jest.fn<() => void>();
+    const onClose = jest.fn<() => void>();
+    const ui = renderUi(
+      <PromptLine
+        prompt={{ kind: 'confirm', question: 'Delete it?', onConfirm }}
+        onClose={onClose}
+      />,
+    );
+    return { ...ui, onConfirm, onClose };
+  }
+
+  it('shows the question and the answers', () => {
+    expect(open().screen()).toBe('Delete it? y yes · n no');
+  });
+
+  it.each(['y', 'Y'])('confirms on %s, after closing', async (answer) => {
+    const { press, onConfirm, onClose } = open();
+
+    await press(answer);
+
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['n', 'N', keys.escape])('only closes on %j', async (answer) => {
+    const { press, onConfirm, onClose } = open();
+
+    await press(answer);
+
+    await waitFor(() => {
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+
+  it('waits for an answer it understands', async () => {
+    const { press, onConfirm, onClose } = open();
+
+    await press('x', keys.enter, keys.space);
+
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+});
