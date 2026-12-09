@@ -1,0 +1,37 @@
+import type { Git } from './run-git.js';
+import { parseStatus, type RepoStatus } from './status.js';
+
+/** Operations on the working tree and the index. */
+export type StagingOperations = {
+  getStatus: () => Promise<RepoStatus>;
+  /** Stages the given paths (relative to the root), deletions included. */
+  stage: (paths: readonly string[]) => Promise<void>;
+  /** Removes the given paths (relative to the root) from the index. */
+  unstage: (paths: readonly string[]) => Promise<void>;
+};
+
+export function createStagingOperations(git: Git): StagingOperations {
+  return {
+    async getStatus() {
+      // Reading the status must not take locks that would make a git command
+      // the user runs in another terminal fail.
+      const output = await git(
+        '--no-optional-locks',
+        'status',
+        '--porcelain=v2',
+        '--branch',
+        '-z',
+      );
+      return parseStatus(output);
+    },
+
+    async stage(paths) {
+      await git('add', '--', ...paths);
+    },
+
+    async unstage(paths) {
+      // Unlike `git restore --staged`, this also works before the first commit.
+      await git('reset', '--quiet', '--', ...paths);
+    },
+  };
+}

@@ -8,6 +8,9 @@ export type RunGitOptions = {
   cwd?: string;
 };
 
+/** Runs git inside one repository and resolves with its stdout. */
+export type Git = (...args: string[]) => Promise<string>;
+
 /** Thrown when git cannot be started or exits with a non-zero status. */
 export class GitError extends Error {
   override readonly name = 'GitError';
