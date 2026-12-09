@@ -25,6 +25,10 @@ export type StagingOperations = {
     file: Pick<FileStatus, 'path' | 'origPath' | 'index'>,
     options: { staged: boolean },
   ) => Promise<string>;
+  /** Commits what is staged. */
+  commit: (message: string) => Promise<void>;
+  /** Adds what is staged to the last commit, keeping its message. */
+  amend: () => Promise<void>;
 };
 
 /** The user's diff tools and colors would not survive being parsed. */
@@ -101,6 +105,14 @@ export function createStagingOperations(git: Git): StagingOperations {
 
         throw error;
       }
+    },
+
+    async commit(message) {
+      await git('commit', '--quiet', '--message', message);
+    },
+
+    async amend() {
+      await git('commit', '--quiet', '--amend', '--no-edit');
     },
   };
 }

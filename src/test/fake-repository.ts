@@ -33,6 +33,8 @@ export function createFakeRepository(
     unstageAll: jest.fn<Repository['unstageAll']>().mockResolvedValue(),
     discard: jest.fn<Repository['discard']>().mockResolvedValue(),
     getDiff: jest.fn<Repository['getDiff']>().mockResolvedValue(''),
+    commit: jest.fn<Repository['commit']>().mockResolvedValue(),
+    amend: jest.fn<Repository['amend']>().mockResolvedValue(),
   };
 }
 

@@ -307,4 +307,65 @@ describe('staging operations', () => {
       ).rejects.toThrow('gone.txt');
     });
   });
+
+  describe('commit / amend', () => {
+    /** Subjects and changed files of all commits, newest first. */
+    const history = () => repo.git('log', '--format=> %s', '--name-only');
+
+    it('commits what is staged and leaves the rest', async () => {
+      await repo.write('staged.txt', '');
+      await repo.write('unstaged.txt', '');
+      await repo.git('add', 'staged.txt');
+      const repository = await openRepository(repo.dir);
+
+      await repository.commit('add the staged file');
+
+      expect(await history()).toBe('> add the staged file\n\nstaged.txt\n');
+      expect((await repository.getStatus()).files).toMatchObject([
+        { path: 'unstaged.txt', index: '?' },
+      ]);
+    });
+
+    it('takes the message as it is', async () => {
+      await repo.write('file.txt', '');
+      await repo.git('add', 'file.txt');
+      const repository = await openRepository(repo.dir);
+
+      await repository.commit('--amend "quotes" $HOME');
+
+      expect(await repo.git('log', '--format=%s')).toBe(
+        '--amend "quotes" $HOME\n',
+      );
+    });
+
+    it('rejects when nothing is staged', async () => {
+      await repo.write('file.txt', '');
+      await repo.commitAll('add file');
+      const repository = await openRepository(repo.dir);
+
+      await expect(repository.commit('empty')).rejects.toThrow(
+        'nothing to commit',
+      );
+    });
+
+    it('adds what is staged to the last commit', async () => {
+      await repo.write('first.txt', '');
+      await repo.commitAll('add files');
+      await repo.write('forgotten.txt', '');
+      await repo.git('add', 'forgotten.txt');
+      const repository = await openRepository(repo.dir);
+
+      await repository.amend();
+
+      expect(await history()).toBe('> add files\n\nfirst.txt\nforgotten.txt\n');
+    });
+
+    it('rejects amending when there is no commit yet', async () => {
+      const repository = await openRepository(repo.dir);
+
+      await expect(repository.amend()).rejects.toThrow(
+        'You have nothing to amend',
+      );
+    });
+  });
 });
