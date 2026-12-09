@@ -9,11 +9,11 @@ Guidance for AI agents (and humans) working in this repository.
 TypeScript. It is modelled on [GitUp](https://gitup.co): the same three views,
 reworked for a terminal and a keyboard.
 
-| View     | Key | What it shows                                              |
-| -------- | --- | ---------------------------------------------------------- |
-| Branches | `1` | Local and remote branches, and the history of the selected |
-| Staging  | `2` | Unstaged files, staged files, and the diff of the selected |
-| Stashes  | `3` | Stashes, and the changes held by the selected one          |
+| View     | Key | What it shows                                               |
+| -------- | --- | ----------------------------------------------------------- |
+| Branches | `1` | Local and remote branches, and the graph of how they relate |
+| Staging  | `2` | Unstaged files, staged files, and the diff of the selected  |
+| Stashes  | `3` | Stashes, and the changes held by the selected one           |
 
 Each view fills the terminal and is made of panes: lists on the left, the
 detail of the selected item on the right. Only one view is on screen at a time.
@@ -61,14 +61,16 @@ src/
     status.ts          Parser and types for `git status --porcelain=v2`
     staging.ts         Status, stage, unstage, discard, diff, commit
     branches.ts        List, check out, create, rename, delete, merge
-    history.ts         Commit log with its graph
+    history.ts         Commit log with its graph, of one ref or of all branches
     stashes.ts         List, save, apply, pop, drop, show
+    refs.ts            Resolves a ref to a commit
   ui/                Ink components and hooks
     views.ts           The list of views. Register a new view here
     view.ts            `ViewProps`: what the app hands to a view
     *-view.tsx         One file per view
     pane.tsx, select-list.tsx, diff-view.tsx, prompt.tsx
                        Building blocks shared by the views
+    graph.tsx          Rows of the branch graph: lines, commits, ref labels
     use-loader.ts      Loads data, again when the repository changes
     use-operations.ts  Runs operations one at a time, tracks their outcome
     navigation.ts, use-scroll.ts, scroll-window.ts, format-age.ts
