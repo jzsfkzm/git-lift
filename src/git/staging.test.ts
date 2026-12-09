@@ -54,6 +54,18 @@ describe('staging operations', () => {
       ]);
     });
 
+    it('lists the files of a new directory one by one', async () => {
+      await repo.write('docs/guide/intro.md', '');
+      await repo.write('docs/readme.md', '');
+
+      const repository = await openRepository(repo.dir);
+
+      expect((await repository.getStatus()).files).toMatchObject([
+        { path: 'docs/guide/intro.md', index: '?' },
+        { path: 'docs/readme.md', index: '?' },
+      ]);
+    });
+
     it('reports a staged rename with both paths', async () => {
       await repo.write('old.txt', 'content\n');
       await repo.commitAll('add file');

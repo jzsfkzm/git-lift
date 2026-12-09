@@ -20,6 +20,9 @@ export function createStagingOperations(git: Git): StagingOperations {
         'status',
         '--porcelain=v2',
         '--branch',
+        // Every new file on its own, not just the directory it is in, so
+        // that each one can be reviewed and staged separately.
+        '--untracked-files=all',
         '-z',
       );
       return parseStatus(output);
