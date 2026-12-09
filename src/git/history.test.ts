@@ -210,6 +210,63 @@ describe('getHistory', () => {
       ]);
     });
 
+    it('leaves an excluded branch out, with the commits only it has', async () => {
+      await repo.write('main.txt', '');
+      await repo.commitAll('change on main');
+      const repository = await openRepository(repo.dir);
+
+      const rows = await repository.getHistory({
+        exclude: ['refs/heads/topic'],
+      });
+
+      expect(subjects(rows)).toEqual(['change on main', 'first commit']);
+    });
+
+    it('does not name an excluded branch on a commit that stays', async () => {
+      // `shared` and `topic` point at the same commit.
+      await repo.git('branch', 'shared', 'topic');
+      const repository = await openRepository(repo.dir);
+
+      const rows = await repository.getHistory({
+        exclude: ['refs/heads/topic'],
+      });
+
+      expect(subjects(rows)).toEqual(['change on topic', 'first commit']);
+      expect(rows[0]?.commit?.refs).toEqual(['shared']);
+    });
+
+    it('excludes remote branches and tags the same way', async () => {
+      const clone = await cloneTempRepo(repo);
+      try {
+        await clone.git('tag', 'v1', 'origin/topic');
+        const repository = await openRepository(clone.dir);
+
+        const rows = await repository.getHistory({
+          exclude: ['refs/remotes/origin/topic', 'refs/tags/v1'],
+        });
+
+        expect(subjects(rows)).toEqual(['first commit']);
+        expect(rows[0]?.commit?.refs).toEqual([
+          'HEAD -> main',
+          'origin/main',
+          'origin/HEAD',
+        ]);
+      } finally {
+        await clone.remove();
+      }
+    });
+
+    it('only excludes the branch that is named, not ones that start alike', async () => {
+      await repo.git('branch', 'topic-2', 'topic');
+      const repository = await openRepository(repo.dir);
+
+      const rows = await repository.getHistory({
+        exclude: ['refs/heads/topic'],
+      });
+
+      expect(rows[0]?.commit?.refs).toEqual(['topic-2']);
+    });
+
     it('is empty before the first commit', async () => {
       const empty = await createTempRepo();
       try {

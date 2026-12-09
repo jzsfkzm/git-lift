@@ -36,6 +36,12 @@ export type HistoryOperations = {
   getHistory: (options?: {
     ref?: string;
     limit?: number;
+    /**
+     * Branches or tags, as full refs, to leave out of the picture: their
+     * commits are not shown unless something else reaches them, and they
+     * are not named on any commit. Only applies without a `ref`.
+     */
+    exclude?: readonly string[];
   }) => Promise<HistoryRow[]>;
 };
 
@@ -44,27 +50,50 @@ const FIELDS = ['%H', '%h', '%D', '%an', '%ct', '%s'];
 /** A NUL before every field: whatever precedes the first one is the graph. */
 const FORMAT = FIELDS.map((field) => `%x00${field}`).join('');
 
+/**
+ * The kinds of refs that make up the picture, each with the option that
+ * selects all of its kind. An `--exclude` applies to the next such option
+ * only, and is given relative to the prefix.
+ */
+const NAMESPACES = [
+  { prefix: 'refs/heads/', option: '--branches' },
+  { prefix: 'refs/remotes/', option: '--remotes' },
+  { prefix: 'refs/tags/', option: '--tags' },
+];
+
 export function createHistoryOperations(git: Git): HistoryOperations {
   /**
    * Stashes and other refs git keeps for itself are left out: they are not
    * lines of development.
    */
-  async function everything(): Promise<string[]> {
+  async function everything(exclude: readonly string[]): Promise<string[]> {
     // A detached HEAD may be on a commit that no branch reaches. Before the
     // first commit HEAD points nowhere, and naming it would be an error.
     const head = await resolveRef(git, 'HEAD');
-    return ['--branches', '--remotes', '--tags', ...(head ? ['HEAD'] : [])];
+
+    return [
+      // Not as a label on commits that are shown for another reason...
+      ...exclude.map((excluded) => `--decorate-refs-exclude=${excluded}`),
+      // ...and not as a place to start from.
+      ...NAMESPACES.flatMap(({ prefix, option }) => [
+        ...exclude
+          .filter((excluded) => excluded.startsWith(prefix))
+          .map((excluded) => `--exclude=${excluded.slice(prefix.length)}`),
+        option,
+      ]),
+      ...(head ? ['HEAD'] : []),
+    ];
   }
 
   return {
-    async getHistory({ ref, limit = 200 } = {}) {
+    async getHistory({ ref, limit = 200, exclude = [] } = {}) {
       const output = await git(
         'log',
         '--graph',
         '--no-color',
         `--format=${FORMAT}`,
         `--max-count=${limit}`,
-        ...(ref === undefined ? await everything() : [ref]),
+        ...(ref === undefined ? await everything(exclude) : [ref]),
         '--',
       );
       return parseHistory(output);
