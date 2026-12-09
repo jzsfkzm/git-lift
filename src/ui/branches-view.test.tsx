@@ -91,7 +91,7 @@ describe('BranchesView', () => {
       ]);
     });
 
-    it('lists remote branches after the local ones, with how far they are apart', async () => {
+    it('lists the remote branches that local ones track, after them', async () => {
       await createBranches();
       const clone = await cloneTempRepo(repo);
       others.push(clone);
@@ -103,10 +103,10 @@ describe('BranchesView', () => {
 
       const ui = await open(clone);
 
+      // With how far the two are apart.
       expect(ui.pane('Branches')).toEqual([
         '❯ * main ↑1 ↓1',
         '    origin/main',
-        '    origin/topic',
       ]);
       await waitFor(() => {
         expect(ui.screen()).toContain('on main ↑1 ↓1');
@@ -157,74 +157,90 @@ describe('BranchesView', () => {
     });
   });
 
-  describe('remote branches that are gone from the remote', () => {
+  describe('branches that are out of sight', () => {
     /**
-     * A clone that still has `origin/topic`, with a commit that nothing else
-     * has, after `topic` was deleted on the remote. Nothing was fetched or
-     * pruned since. `main` is checked out.
+     * A clone with a local branch for both `main` and `topic`. `main` is
+     * checked out.
      */
-    async function createGone() {
+    async function createClone() {
       await createBranches();
       const clone = await cloneTempRepo(repo);
       others.push(clone);
-      await repo.git('branch', '--quiet', '--delete', '--force', 'topic');
+      await clone.git('branch', '--quiet', 'topic', 'origin/topic');
       return clone;
     }
 
-    it('are hidden from the list and from the graph', async () => {
-      const ui = await open(await createGone());
+    /** Deletes `topic` on the remote. Nobody tells the clone. */
+    const deleteOnRemote = () =>
+      repo.git('branch', '--quiet', '--delete', '--force', 'topic');
 
-      // Once the remote has answered.
-      await waitFor(() => {
-        expect(ui.screen()).toContain('Branches (2) · 1 gone (h)');
-        expect(ui.pane('Branches')).toEqual(['❯ * main', '    origin/main']);
-        expect(graph(ui)).toEqual([
-          expect.stringMatching(/^● # \(\* main, origin\/main\) first commit/),
-        ]);
-      });
-    });
+    const onlyMain = [
+      expect.stringMatching(/^● # \(\* main, origin\/main\) first commit/),
+    ];
 
-    it('leave the local branch of the same name where it is', async () => {
-      const clone = await createGone();
-      await clone.git('branch', '--quiet', 'topic', 'origin/topic');
+    it('leaves out the remote branches that no local branch tracks', async () => {
+      await createBranches();
+      const clone = await cloneTempRepo(repo);
+      others.push(clone);
 
       const ui = await open(clone);
 
+      expect(ui.screen()).toContain('Branches (2) · 1 hidden (h)');
+      expect(ui.pane('Branches')).toEqual(['❯ * main', '    origin/main']);
       await waitFor(() => {
-        expect(ui.pane('Branches')).toEqual([
-          '❯ * main',
-          '    topic',
-          '    origin/main',
-        ]);
-        // The commit is still there, but not under the name that is gone.
-        expect(graph(ui)).toEqual([
-          expect.stringMatching(/^● # \(topic\) work on topic/),
-          expect.stringMatching(/^● # \(\* main, origin\/main\) first commit/),
-        ]);
+        expect(graph(ui)).toEqual(onlyMain);
       });
     });
 
-    it('come back with h, marked as gone, and go again with h', async () => {
-      const ui = await open(await createGone());
+    it('keeps the default branch of the remote without a local one for it', async () => {
+      await createBranches();
+      const clone = await cloneTempRepo(repo);
+      others.push(clone);
+      await clone.git('switch', '--quiet', '--create', 'work');
+      await clone.git('branch', '--quiet', '--delete', '--force', 'main');
+
+      const ui = await open(clone);
+
+      expect(ui.pane('Branches')).toEqual(['❯ * work', '    origin/main']);
+    });
+
+    it('leaves out a branch that was deleted on the remote, on both sides', async () => {
+      const clone = await createClone();
+      await deleteOnRemote();
+
+      const ui = await open(clone);
+
+      // Once the remote has answered.
       await waitFor(() => {
-        expect(ui.screen()).toContain('Branches (2) · 1 gone (h)');
+        expect(ui.screen()).toContain('Branches (2) · 2 hidden (h)');
+        expect(ui.pane('Branches')).toEqual(['❯ * main', '    origin/main']);
+        expect(graph(ui)).toEqual(onlyMain);
+      });
+    });
+
+    it('shows everything with h, what is gone marked as such, and hides it again', async () => {
+      const clone = await createClone();
+      await deleteOnRemote();
+      const ui = await open(clone);
+      await waitFor(() => {
+        expect(ui.screen()).toContain('2 hidden (h)');
       });
 
       await ui.press('h');
 
       await waitFor(() => {
+        expect(ui.screen()).toContain('Branches (4) · all (h)');
         expect(ui.pane('Branches')).toEqual([
           '❯ * main',
+          '    topic (upstream gone)',
           '    origin/main',
           '    origin/topic (gone)',
         ]);
         expect(graph(ui)).toEqual([
-          expect.stringMatching(/^● # \(origin\/topic\) work on topic/),
-          expect.stringMatching(/^● # \(\* main, origin\/main\) first commit/),
+          expect.stringMatching(/^● # \(origin\/topic, topic\) work on topic/),
+          ...onlyMain,
         ]);
       });
-      // The key stays in the title, to hide them again.
-      expect(ui.screen()).toContain('Branches (3) · 1 gone (h)');
 
       await ui.press('h');
 
@@ -234,10 +250,51 @@ describe('BranchesView', () => {
       });
     });
 
-    it('are found out about with r', async () => {
-      await createBranches();
-      const clone = await cloneTempRepo(repo);
-      others.push(clone);
+    it('lets a branch that is gone be deleted once it is shown', async () => {
+      const clone = await createClone();
+      await deleteOnRemote();
+      // From here on git knows by itself that the upstream is gone.
+      await clone.git('fetch', '--quiet', '--prune');
+      const ui = await open(clone);
+      expect(ui.screen()).toContain('Branches (2) · 1 hidden (h)');
+      await ui.press('h');
+      await waitFor(() => {
+        expect(ui.screen()).toContain('topic (upstream gone)');
+      });
+
+      await ui.press(keys.down, 'D');
+      await waitFor(() => {
+        expect(ui.screen()).toContain('Delete topic even if');
+      });
+      await ui.press('y');
+
+      await waitFor(() => {
+        expect(ui.screen()).toContain('Deleted topic');
+        expect(ui.pane('Branches')).toEqual(['  * main', '❯   origin/main']);
+      });
+      expect(await clone.git('branch', '--format=%(refname:short)')).toBe(
+        'main\n',
+      );
+    });
+
+    it('keeps the branch that is checked out, although it is gone', async () => {
+      const clone = await createClone();
+      await clone.git('switch', '--quiet', 'topic');
+      await deleteOnRemote();
+
+      const ui = await open(clone);
+
+      await waitFor(() => {
+        expect(ui.pane('Branches')).toEqual([
+          '    main',
+          '❯ * topic (upstream gone)',
+          '    origin/main',
+        ]);
+      });
+    });
+
+    it('finds out with r what was deleted on the remote meanwhile', async () => {
+      const clone = await createClone();
       const { getStaleBranches } = await openRepository(clone.dir);
       const asked: Promise<unknown>[] = [];
       const ui = await renderApp(clone, 'branches', {
@@ -254,7 +311,7 @@ describe('BranchesView', () => {
         expect(asked).toHaveLength(1);
       });
       await asked[0];
-      await repo.git('branch', '--quiet', '--delete', '--force', 'topic');
+      await deleteOnRemote();
 
       await ui.press('r');
 
@@ -264,8 +321,9 @@ describe('BranchesView', () => {
       expect(asked).toHaveLength(2);
     });
 
-    it('stay in view, with the reason, while the remote cannot be asked', async () => {
-      const clone = await createGone();
+    it('goes by what git knows, and says why, while the remote cannot be asked', async () => {
+      const clone = await createClone();
+      await deleteOnRemote();
       await clone.git('remote', 'set-url', 'origin', '/no/such/repository');
 
       const ui = await open(clone);
@@ -277,31 +335,10 @@ describe('BranchesView', () => {
       });
       expect(ui.pane('Branches')).toEqual([
         '❯ * main',
+        '    topic',
         '    origin/main',
         '    origin/topic',
       ]);
-    });
-
-    it('do not take the local branches that followed them along', async () => {
-      const clone = await createGone();
-      await clone.git('branch', '--quiet', 'topic', 'origin/topic');
-      // Now git itself knows that the remote branch is gone.
-      await clone.git('fetch', '--quiet', '--prune');
-
-      const ui = await open(clone);
-
-      expect(ui.pane('Branches')).toEqual([
-        '❯ * main',
-        '    topic (upstream gone)',
-        '    origin/main',
-      ]);
-      expect(ui.screen()).not.toContain('gone (h)');
-      await waitFor(() => {
-        expect(graph(ui)).toEqual([
-          expect.stringMatching(/^● # \(topic\) work on topic/),
-          expect.stringMatching(/^● # \(\* main, origin\/main\) first commit/),
-        ]);
-      });
     });
   });
 
@@ -361,7 +398,8 @@ describe('BranchesView', () => {
 
       await waitFor(() => {
         expect(graph(ui)).toEqual([
-          expect.stringMatching(/^● # \(HEAD, origin\/topic\) work on topic/),
+          // `origin/topic` is there as well, but no local branch tracks it.
+          expect.stringMatching(/^● # \(HEAD\) work on topic/),
           expect.stringMatching(
             /^● # \(tag: v1\.0, origin\/main, main\) first commit/,
           ),
@@ -469,18 +507,31 @@ describe('BranchesView', () => {
       const clone = await cloneTempRepo(repo);
       others.push(clone);
       const ui = await open(clone);
+      // Nothing tracks it yet, so it has to be asked for.
+      await ui.press('h');
+      await waitFor(() => {
+        expect(ui.screen()).toContain('origin/topic');
+      });
 
       await ui.press('G', keys.enter);
 
+      const withTopic = [
+        '    main',
+        '❯ * topic',
+        '    origin/main',
+        '    origin/topic',
+      ];
       await waitFor(() => {
-        expect(ui.pane('Branches')).toEqual([
-          '    main',
-          '❯ * topic',
-          '    origin/main',
-          '    origin/topic',
-        ]);
+        expect(ui.pane('Branches')).toEqual(withTopic);
       });
       expect(await currentBranch(clone)).toBe('topic');
+
+      // Now that it is tracked, it stays without being asked for.
+      await ui.press('h');
+      await waitFor(() => {
+        expect(ui.screen()).not.toContain('(h)');
+      });
+      expect(ui.pane('Branches')).toEqual(withTopic);
     });
 
     it('reports why a branch could not be checked out', async () => {
