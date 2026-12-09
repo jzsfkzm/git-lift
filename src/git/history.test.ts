@@ -212,8 +212,8 @@ describe('getHistory', () => {
 
     describe('of chosen branches', () => {
       it('draws those, with the tags and HEAD', async () => {
-        await repo.write('main.txt', '');
-        await repo.commitAll('change on main');
+        // All on one line of history: which of two unrelated commits comes
+        // first would depend on when they were made.
         await repo.git('switch', '--quiet', '--create', 'other', 'topic');
         await repo.write('other.txt', '');
         await repo.commitAll('change on other');
@@ -233,12 +233,11 @@ describe('getHistory', () => {
               .join(' '),
           ),
         ).toEqual([
-          '* change on main HEAD + main',
-          // Not as `topic`, which was not asked for, but under the tag.
-          '| * change on other tag: v1',
-          '| * change on topic',
-          '|/',
-          '* first commit',
+          // No branch that was asked for reaches these two, but a tag does.
+          '* change on other tag: v1',
+          // And `topic` is not named: it was not asked for.
+          '* change on topic',
+          '* first commit HEAD + main',
         ]);
       });
 
