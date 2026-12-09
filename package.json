@@ -9,6 +9,9 @@
     "node": ">=22"
   },
   "scripts": {
+    "prebuild": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "prepare": "husky"
@@ -16,7 +19,9 @@
   "devDependencies": {
     "@commitlint/cli": "^21.3.0",
     "@commitlint/config-angular": "^21.3.0",
+    "@types/node": "^22.20.7",
     "husky": "^9.1.7",
-    "prettier": "^3.10.2"
+    "prettier": "^3.10.2",
+    "typescript": "~6.0.3"
   }
 }
