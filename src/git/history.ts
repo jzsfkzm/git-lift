@@ -37,6 +37,13 @@ export type HistoryOperations = {
     ref?: string;
     limit?: number;
     /**
+     * The branches to draw, as full refs, instead of every branch there is.
+     * The others are not shown unless something else reaches their commits,
+     * and they are not named on any commit. Tags and HEAD stay part of the
+     * picture. Only applies without a `ref`.
+     */
+    branches?: readonly string[];
+    /**
      * Branches or tags, as full refs, to leave out of the picture: their
      * commits are not shown unless something else reaches them, and they
      * are not named on any commit. Only applies without a `ref`.
@@ -66,10 +73,28 @@ export function createHistoryOperations(git: Git): HistoryOperations {
    * Stashes and other refs git keeps for itself are left out: they are not
    * lines of development.
    */
-  async function everything(exclude: readonly string[]): Promise<string[]> {
+  async function everything(
+    branches: readonly string[] | undefined,
+    exclude: readonly string[],
+  ): Promise<string[]> {
     // A detached HEAD may be on a commit that no branch reaches. Before the
     // first commit HEAD points nowhere, and naming it would be an error.
     const head = await resolveRef(git, 'HEAD');
+
+    if (branches) {
+      return [
+        // As labels on the commits, only these...
+        '--decorate-refs=HEAD',
+        '--decorate-refs=refs/tags/',
+        ...branches.map((branch) => `--decorate-refs=${branch}`),
+        // ...and as places to start from. A branch that was deleted a moment
+        // ago is no reason to fail.
+        '--ignore-missing',
+        ...branches,
+        '--tags',
+        ...(head ? ['HEAD'] : []),
+      ];
+    }
 
     return [
       // Not as a label on commits that are shown for another reason...
@@ -86,14 +111,14 @@ export function createHistoryOperations(git: Git): HistoryOperations {
   }
 
   return {
-    async getHistory({ ref, limit = 200, exclude = [] } = {}) {
+    async getHistory({ ref, limit = 200, branches, exclude = [] } = {}) {
       const output = await git(
         'log',
         '--graph',
         '--no-color',
         `--format=${FORMAT}`,
         `--max-count=${limit}`,
-        ...(ref === undefined ? await everything(exclude) : [ref]),
+        ...(ref === undefined ? await everything(branches, exclude) : [ref]),
         '--',
       );
       return parseHistory(output);

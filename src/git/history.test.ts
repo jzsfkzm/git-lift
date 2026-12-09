@@ -267,6 +267,101 @@ describe('getHistory', () => {
       expect(rows[0]?.commit?.refs).toEqual(['topic-2']);
     });
 
+    describe('of chosen branches', () => {
+      it('draws those, with the tags and HEAD', async () => {
+        await repo.write('main.txt', '');
+        await repo.commitAll('change on main');
+        await repo.git('switch', '--quiet', '--create', 'other', 'topic');
+        await repo.write('other.txt', '');
+        await repo.commitAll('change on other');
+        await repo.git('tag', 'v1');
+        await repo.git('switch', '--quiet', '--detach', 'main');
+        await repo.git('branch', '--quiet', '--delete', '--force', 'other');
+        const repository = await openRepository(repo.dir);
+
+        const rows = await repository.getHistory({
+          branches: ['refs/heads/main'],
+        });
+
+        expect(
+          rows.map((row) =>
+            [row.graph, row.commit?.subject, row.commit?.refs.join(' + ')]
+              .filter(Boolean)
+              .join(' '),
+          ),
+        ).toEqual([
+          '* change on main HEAD + main',
+          // Not as `topic`, which was not asked for, but under the tag.
+          '| * change on other tag: v1',
+          '| * change on topic',
+          '|/',
+          '* first commit',
+        ]);
+      });
+
+      it('leaves the other branches out, with the commits only they have', async () => {
+        const clone = await cloneTempRepo(repo);
+        try {
+          const repository = await openRepository(clone.dir);
+
+          const rows = await repository.getHistory({
+            branches: ['refs/heads/main', 'refs/remotes/origin/main'],
+          });
+
+          expect(subjects(rows)).toEqual(['first commit']);
+          expect(rows[0]?.commit?.refs).toEqual([
+            'HEAD -> main',
+            'origin/main',
+          ]);
+        } finally {
+          await clone.remove();
+        }
+      });
+
+      it('only names the branch that was asked for, not ones that start alike', async () => {
+        await repo.git('branch', 'topic-2', 'topic');
+        const repository = await openRepository(repo.dir);
+
+        const rows = await repository.getHistory({
+          branches: ['refs/heads/topic'],
+        });
+
+        expect(rows[0]?.commit?.refs).toEqual(['topic']);
+      });
+
+      it('passes over a branch that is not there any more', async () => {
+        const repository = await openRepository(repo.dir);
+
+        const rows = await repository.getHistory({
+          branches: ['refs/heads/deleted', 'refs/heads/topic'],
+        });
+
+        expect(subjects(rows)).toEqual(['change on topic', 'first commit']);
+      });
+
+      it('draws what HEAD is on when no branch is asked for', async () => {
+        const repository = await openRepository(repo.dir);
+
+        const rows = await repository.getHistory({ branches: [] });
+
+        expect(subjects(rows)).toEqual(['first commit']);
+        expect(rows[0]?.commit?.refs).toEqual(['HEAD']);
+      });
+
+      it('is empty before the first commit', async () => {
+        const empty = await createTempRepo();
+        try {
+          const repository = await openRepository(empty.dir);
+
+          await expect(
+            repository.getHistory({ branches: [] }),
+          ).resolves.toEqual([]);
+        } finally {
+          await empty.remove();
+        }
+      });
+    });
+
     it('is empty before the first commit', async () => {
       const empty = await createTempRepo();
       try {
