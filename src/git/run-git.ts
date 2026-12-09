@@ -36,6 +36,13 @@ export class GitError extends Error {
 }
 
 /**
+ * Git runs behind a full-screen UI, so it must never wait for the user:
+ * no credential prompt on the terminal, and no editor for commit messages
+ * (`:` makes git keep the message it proposed).
+ */
+const NON_INTERACTIVE = { GIT_TERMINAL_PROMPT: '0', GIT_EDITOR: ':' };
+
+/**
  * Runs `git` with the given arguments and resolves with its stdout.
  *
  * Arguments are passed straight to the process, never through a shell, so
@@ -49,7 +56,12 @@ export function runGit(
     execFile(
       'git',
       args,
-      { cwd: options.cwd, encoding: 'utf8', maxBuffer: MAX_BUFFER },
+      {
+        cwd: options.cwd,
+        encoding: 'utf8',
+        maxBuffer: MAX_BUFFER,
+        env: { ...process.env, ...NON_INTERACTIVE },
+      },
       (error, stdout, stderr) => {
         if (!error) {
           resolve(stdout);

@@ -41,6 +41,10 @@ describe('runGit', () => {
     });
   });
 
+  it('never lets git wait for an editor or a prompt', async () => {
+    await expect(runGit(['var', 'GIT_EDITOR'])).resolves.toBe(':\n');
+  });
+
   it('rejects without an exit code when git cannot be started', async () => {
     const failure = runGit(['--version'], { cwd: '/no/such/directory' });
 
