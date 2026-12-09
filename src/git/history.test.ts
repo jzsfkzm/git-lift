@@ -1,14 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it } from '@jest/globals';
-import { createTempRepo, type TempRepo } from '../test/temp-repo.js';
+import {
+  cloneTempRepo,
+  createTempRepo,
+  type TempRepo,
+} from '../test/temp-repo.js';
 import { parseHistory } from './history.js';
 import { openRepository } from './repository.js';
 
 describe('parseHistory', () => {
   it('separates the graph from the commit on each row', () => {
     const output = [
-      '*   \0aaaaaaa\0HEAD -> main, tag: v1.0\0Ann\x00100\0Merge it',
+      '*   \0aaaaaaaaaa\0aaaaaaa\0HEAD -> main, tag: v1.0\0Ann\x00100\0Merge it',
       '|\\  ',
-      '| * \0bbbbbbb\0\0Bob\x0090\0a subject, with: punctuation',
+      '| * \0bbbbbbbbbb\0bbbbbbb\0\0Bob\x0090\0a subject, with: punctuation',
       '|/  ',
       '',
     ].join('\n');
@@ -17,6 +21,7 @@ describe('parseHistory', () => {
       {
         graph: '*',
         commit: {
+          oid: 'aaaaaaaaaa',
           hash: 'aaaaaaa',
           refs: ['HEAD -> main', 'tag: v1.0'],
           author: 'Ann',
@@ -28,6 +33,7 @@ describe('parseHistory', () => {
       {
         graph: '| *',
         commit: {
+          oid: 'bbbbbbbbbb',
           hash: 'bbbbbbb',
           refs: [],
           author: 'Bob',
@@ -69,14 +75,15 @@ describe('getHistory', () => {
   it('returns the commits of one branch, newest first', async () => {
     const repository = await openRepository(repo.dir);
 
-    const main = await repository.getHistory('refs/heads/main');
-    const topic = await repository.getHistory('refs/heads/topic');
+    const main = await repository.getHistory({ ref: 'refs/heads/main' });
+    const topic = await repository.getHistory({ ref: 'refs/heads/topic' });
 
     expect(subjects(main)).toEqual(['first commit']);
     expect(subjects(topic)).toEqual(['change on topic', 'first commit']);
     expect(topic[0]).toMatchObject({
       graph: '*',
       commit: {
+        oid: (await repo.git('rev-parse', 'topic')).trim(),
         hash: expect.stringMatching(/^[0-9a-f]{7,}$/),
         refs: ['topic'],
         author: 'Test Author',
@@ -91,7 +98,7 @@ describe('getHistory', () => {
     await repo.git('merge', '--quiet', '--no-edit', 'topic');
     const repository = await openRepository(repo.dir);
 
-    const rows = await repository.getHistory('refs/heads/main');
+    const rows = await repository.getHistory({ ref: 'refs/heads/main' });
 
     expect(rows.map((row) => row.graph)).toEqual([
       '*',
@@ -112,7 +119,10 @@ describe('getHistory', () => {
   it('stops at the limit', async () => {
     const repository = await openRepository(repo.dir);
 
-    const rows = await repository.getHistory('refs/heads/topic', { limit: 1 });
+    const rows = await repository.getHistory({
+      ref: 'refs/heads/topic',
+      limit: 1,
+    });
 
     expect(subjects(rows)).toEqual(['change on topic']);
   });
@@ -120,8 +130,103 @@ describe('getHistory', () => {
   it('rejects a ref that does not exist', async () => {
     const repository = await openRepository(repo.dir);
 
-    await expect(repository.getHistory('refs/heads/nope')).rejects.toThrow(
-      'refs/heads/nope',
-    );
+    await expect(
+      repository.getHistory({ ref: 'refs/heads/nope' }),
+    ).rejects.toThrow('refs/heads/nope');
+  });
+
+  describe('without a ref', () => {
+    it('returns the commits of every branch, with the graph that joins them', async () => {
+      await repo.write('main.txt', '');
+      await repo.commitAll('change on main');
+      const repository = await openRepository(repo.dir);
+
+      const rows = await repository.getHistory();
+
+      expect(
+        rows.map((row) =>
+          [row.graph, row.commit?.subject, row.commit?.refs.join(' + ')]
+            .filter(Boolean)
+            .join(' '),
+        ),
+      ).toEqual([
+        '* change on main HEAD -> main',
+        '| * change on topic topic',
+        '|/',
+        '* first commit',
+      ]);
+    });
+
+    it('includes remote branches and tags that no local branch reaches', async () => {
+      const clone = await cloneTempRepo(repo);
+      try {
+        await repo.write('remote.txt', '');
+        await repo.commitAll('change on the remote');
+        await clone.git('fetch', '--quiet');
+        await clone.git('tag', 'v1', 'origin/topic');
+        await clone.git(
+          'branch',
+          '--quiet',
+          '--delete',
+          '--remotes',
+          'origin/topic',
+        );
+        const repository = await openRepository(clone.dir);
+
+        expect(subjects(await repository.getHistory())).toEqual([
+          'change on the remote',
+          'change on topic',
+          'first commit',
+        ]);
+      } finally {
+        await clone.remove();
+      }
+    });
+
+    it('includes a detached HEAD that no branch reaches', async () => {
+      await repo.git('switch', '--quiet', '--detach');
+      await repo.write('detached.txt', '');
+      await repo.commitAll('work on a detached HEAD');
+      const repository = await openRepository(repo.dir);
+
+      const rows = await repository.getHistory();
+
+      // Where it is listed among the unrelated tips is up to git.
+      expect(
+        rows.find((row) => row.commit?.subject === 'work on a detached HEAD')
+          ?.commit?.refs,
+      ).toEqual(['HEAD']);
+      expect(subjects(rows)).toHaveLength(3);
+    });
+
+    it('leaves stashes out', async () => {
+      await repo.write('file.txt', 'stashed\n');
+      await repo.git('stash', 'push', '--quiet');
+      const repository = await openRepository(repo.dir);
+
+      expect(subjects(await repository.getHistory())).toEqual([
+        'change on topic',
+        'first commit',
+      ]);
+    });
+
+    it('is empty before the first commit', async () => {
+      const empty = await createTempRepo();
+      try {
+        const repository = await openRepository(empty.dir);
+
+        await expect(repository.getHistory()).resolves.toEqual([]);
+      } finally {
+        await empty.remove();
+      }
+    });
+
+    it('stops at the limit', async () => {
+      const repository = await openRepository(repo.dir);
+
+      const rows = await repository.getHistory({ limit: 1 });
+
+      expect(subjects(rows)).toHaveLength(1);
+    });
   });
 });

@@ -1,7 +1,10 @@
+import { resolveRef } from './refs.js';
 import type { Git } from './run-git.js';
 
 export type Commit = {
-  /** Abbreviated commit hash. */
+  /** Full commit hash. */
+  oid: string;
+  /** Abbreviated commit hash, for display. */
   hash: string;
   /**
    * Branches and tags pointing at the commit, as git decorates them:
@@ -24,26 +27,44 @@ export type HistoryRow = {
 
 /** Operations that read the commit history. */
 export type HistoryOperations = {
-  /** Returns the newest commits reachable from `ref`, newest first. */
-  getHistory: (
-    ref: string,
-    options?: { limit?: number },
-  ) => Promise<HistoryRow[]>;
+  /**
+   * Returns the newest commits, newest first, with the graph that connects
+   * them. With a `ref` those are the commits reachable from it. Without one
+   * they are the commits of every branch, remote branch and tag, and of
+   * HEAD: the picture of how the branches relate.
+   */
+  getHistory: (options?: {
+    ref?: string;
+    limit?: number;
+  }) => Promise<HistoryRow[]>;
 };
 
+const FIELDS = ['%H', '%h', '%D', '%an', '%ct', '%s'];
+
 /** A NUL before every field: whatever precedes the first one is the graph. */
-const FORMAT = ['%h', '%D', '%an', '%ct', '%s'].map((f) => `%x00${f}`).join('');
+const FORMAT = FIELDS.map((field) => `%x00${field}`).join('');
 
 export function createHistoryOperations(git: Git): HistoryOperations {
+  /**
+   * Stashes and other refs git keeps for itself are left out: they are not
+   * lines of development.
+   */
+  async function everything(): Promise<string[]> {
+    // A detached HEAD may be on a commit that no branch reaches. Before the
+    // first commit HEAD points nowhere, and naming it would be an error.
+    const head = await resolveRef(git, 'HEAD');
+    return ['--branches', '--remotes', '--tags', ...(head ? ['HEAD'] : [])];
+  }
+
   return {
-    async getHistory(ref, { limit = 200 } = {}) {
+    async getHistory({ ref, limit = 200 } = {}) {
       const output = await git(
         'log',
         '--graph',
         '--no-color',
         `--format=${FORMAT}`,
         `--max-count=${limit}`,
-        ref,
+        ...(ref === undefined ? await everything() : [ref]),
         '--',
       );
       return parseHistory(output);
@@ -66,15 +87,22 @@ export function parseHistory(output: string): HistoryRow[] {
       continue;
     }
 
-    if (fields.length !== 5) {
+    if (fields.length !== FIELDS.length) {
       throw new Error(`Unexpected history record: ${JSON.stringify(line)}`);
     }
 
-    const [hash = '', refs = '', author = '', committedAt = '', subject = ''] =
-      fields;
+    const [
+      oid = '',
+      hash = '',
+      refs = '',
+      author = '',
+      committedAt = '',
+      subject = '',
+    ] = fields;
     rows.push({
       graph: graph.trimEnd(),
       commit: {
+        oid,
         hash,
         refs: refs ? refs.split(', ') : [],
         author,

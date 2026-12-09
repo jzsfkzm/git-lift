@@ -43,7 +43,8 @@ export function BranchesView({
 
   const ref = branch?.ref;
   const loadHistory = useMemo(
-    () => (ref === undefined ? undefined : () => repository.getHistory(ref)),
+    () =>
+      ref === undefined ? undefined : () => repository.getHistory({ ref }),
     [repository, ref],
   );
   const history = useLoader(loadHistory, revision);
