@@ -6,11 +6,17 @@ Guidance for AI agents (and humans) working in this repository.
 
 `git-cli` is an interactive terminal UI for everyday git operations, built with
 [Ink](https://github.com/vadimdemedes/ink) (React for the terminal) and
-TypeScript.
+TypeScript. It is modelled on [GitUp](https://gitup.co): the same three views,
+reworked for a terminal and a keyboard.
 
-Today it opens on a status view: the changed files of the current repository,
-with keys to move through them and stage or unstage the selected one. New git
-operations are added as further views and actions on top of the same layers.
+| View     | Key | What it shows                                              |
+| -------- | --- | ---------------------------------------------------------- |
+| Branches | `1` | Local and remote branches, and the history of the selected |
+| Staging  | `2` | Unstaged files, staged files, and the diff of the selected |
+| Stashes  | `3` | Stashes, and the changes held by the selected one          |
+
+Each view fills the terminal and is made of panes: lists on the left, the
+detail of the selected item on the right. Only one view is on screen at a time.
 
 ## Commands
 
@@ -46,16 +52,26 @@ says nothing about types: run `npm run typecheck` as well.
 ```
 src/
   cli.tsx            Entry point: flags, opens the repository, renders <App>
-  app.tsx            Root component: global keys, picks the view
+  app.tsx            The frame around the views: tabs, messages, prompts, keys
   error-message.ts
   git/               Everything that talks to git. No React or Ink in here
     run-git.ts         The only place that spawns `git`
+    repository.ts      `Repository`: every operation on one repo, composed
+                       from the groups below
     status.ts          Parser and types for `git status --porcelain=v2`
-    repository.ts      `Repository`: the operations available on one repo
+    staging.ts         Status, stage, unstage, discard, diff, commit
+    branches.ts        List, check out, create, rename, delete, merge
+    history.ts         Commit log with its graph
+    stashes.ts         List, save, apply, pop, drop, show
   ui/                Ink components and hooks
-    status-view.tsx
-    use-status.ts
-    scroll-window.ts
+    views.ts           The list of views. Register a new view here
+    view.ts            `ViewProps`: what the app hands to a view
+    *-view.tsx         One file per view
+    pane.tsx, select-list.tsx, diff-view.tsx, prompt.tsx
+                       Building blocks shared by the views
+    use-loader.ts      Loads data, again when the repository changes
+    use-operations.ts  Runs operations one at a time, tracks their outcome
+    navigation.ts, use-scroll.ts, scroll-window.ts, format-age.ts
   test/              Helpers for tests, excluded from the build
 ```
 
@@ -65,41 +81,72 @@ Tests live next to the code they cover, as `*.test.ts` or `*.test.tsx`.
 
 - Spawn git only through `runGit`. It takes an argument array and never goes
   through a shell, so nothing needs quoting or escaping.
+- Git runs behind a full-screen UI and must never wait for the user. `runGit`
+  disables terminal prompts and makes the editor a no-op, so a command that
+  wants a message keeps the one git proposes. Do not add a command that needs
+  an answer on the terminal.
 - Parse machine formats (`--porcelain`, `-z`, `--format=...`), never the text
   git prints for people. That text changes with the git version and locale.
 - UI code does not call `runGit`. It receives a `Repository` and uses that. To
-  add an operation: add it to the `Repository` type and to `openRepository`,
-  cover it with a test against a real repository, then use it from the UI.
-- Paths in a `Repository` are relative to the repository root, and every
-  command runs there with `--literal-pathspecs`. A file called `*.ts` is a file,
-  not a pattern.
+  add an operation: add it to the type and the factory of the group it belongs
+  to (`staging.ts`, `branches.ts`, `history.ts`, `stashes.ts`), cover it with a
+  test against a real repository, then use it from the UI.
+- Paths in a `Repository` are relative to the repository root, where every
+  command runs. Commands that take paths go through `gitWithPaths` in
+  `staging.ts`, which passes them literally: a file called `*.ts` is a file,
+  not a pattern. Do not set `--literal-pathspecs` for other commands: some use
+  patterns internally and break under it (`git stash --include-untracked`
+  saves new files but leaves them in the working tree).
+- A stash is addressed by its position (`stash@{1}`), which shifts when the
+  list changes. Operations that can lose data check that the position still
+  holds the commit that was listed before they act.
 
 ## UI
 
-- Components get what they need through props (`repository`, `interactive`).
-  This is what makes them testable: Jest cannot mock ES modules the way
-  `jest.mock` does for CommonJS, so do not reach for module mocks.
-- The app must keep working without a TTY. With piped input there are no key
-  presses, `interactive` is `false`, and views render a plain read-only listing.
-  Pass `{ isActive: interactive }` to every `useInput`.
-- Keep one row of output per list item (`wrap="truncate-..."`); the scrolling
-  math in `scroll-window.ts` counts rows.
+- A view is a component that takes `ViewProps` and fills `width` × `height`.
+  It reads through `repository`, changes things through `run`, and asks before
+  acting through `ask`. It never keeps a prompt or a message of its own: the
+  app owns the bottom lines.
+- Change the repository only inside `run(operation, done)`. It runs one
+  operation at a time, shows `done` or the reason it failed, and bumps
+  `revision`, which makes every `useLoader` load again.
+- Anything that loses work (discard, delete, drop) asks first with
+  `ask({ kind: 'confirm', ... })` and names what will be lost.
+- Listen for keys with `useInput(handler, { isActive })`, with the `isActive`
+  the view was given. It is `false` while a prompt is open and when there is no
+  TTY. `1`, `2`, `3`, `r` and `q` belong to the app; lowercase `j`/`k` and the
+  arrows move the selection, `J`/`K` and Page Up/Down scroll the detail pane.
+- The app must keep working without a TTY: with piped input it renders the
+  first view once and exits.
+- Components get what they need through props. This is what makes them
+  testable: Jest cannot mock ES modules the way `jest.mock` does for CommonJS,
+  so do not reach for module mocks.
+- Keep one row of output per list item (`wrap="truncate-end"`); the scrolling
+  math in `scroll-window.ts` counts rows. Panes cut what does not fit, so text
+  for a narrow pane has to be short.
 
 ## Testing
 
 - Import `describe`, `it`, `expect` and `jest` from `@jest/globals`. In ESM mode
   there is no global `jest` object.
 - Git behavior is tested against real repositories created with
-  `createTempRepo()` (`src/test/temp-repo.ts`), not against mocked output.
-  `jest.global-setup.js` makes git ignore the developer's own configuration
-  during tests and provides a commit identity.
-- Render components with `renderUi()` (`src/test/render-ui.ts`), which fixes the
-  terminal height, send keys with `press()`, and wrap assertions on output in
-  `waitFor()`: frames update asynchronously.
-- Use `createFakeRepository()` for rendering states that are awkward to produce
-  with real git (ahead/behind, detached HEAD, conflicts) and for asserting on
-  calls. It does not simulate git, so behavior that depends on git's answer
-  belongs in a temp-repo test.
+  `createTempRepo()` and `cloneTempRepo()` (`src/test/temp-repo.ts`), not
+  against mocked output. `jest.global-setup.js` makes git ignore the
+  developer's own configuration and language during tests and provides a
+  commit identity.
+- Views are tested through the whole app on a real repository:
+  `renderApp(repo, 'staging')` (`src/test/render-app.tsx`). Send keys with
+  `press()` and `type()`, read the result with `screen()` and
+  `pane('Unstaged')`, and check what git says afterwards.
+- Wrap assertions on output in `waitFor()`: data loads and frames update
+  asynchronously. A key that depends on the result of the previous one has to
+  wait for that result to be on screen first.
+- To make one operation fail or hang, pass it in `overrides` of `renderApp`.
+  There is no fake repository.
+- The tests feed keys to a fake stdin. After changing how keys or the screen
+  are handled, also run the built CLI in a real terminal. When a script drives
+  it through a pty, the script must keep reading the output: an app that cannot
+  write its frame blocks, and the keys sent meanwhile arrive as one chunk.
 
 ## Commits
 
