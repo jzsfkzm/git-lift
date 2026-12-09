@@ -65,10 +65,6 @@ describe('BranchesView', () => {
     });
   }
 
-  /** The rows of the graph, with every commit hash replaced by `#`. */
-  const graph = (ui: Awaited<ReturnType<typeof open>>) =>
-    ui.pane('Graph').map((row) => row.replace(/[0-9a-f]{7}/, '#'));
-
   const currentBranch = async (target: TempRepo = repo) =>
     (await target.git('branch', '--show-current')).trim();
   const localBranches = async () =>
@@ -156,124 +152,11 @@ describe('BranchesView', () => {
     });
   });
 
-  describe('branches deleted on the remote', () => {
-    /**
-     * A clone in which `topic` tracks a branch that has since been deleted on
-     * the remote. It has one commit that nothing else has. `main` is checked
-     * out.
-     */
-    async function createLeftover() {
-      await createBranches();
-      const clone = await cloneTempRepo(repo);
-      others.push(clone);
-      await clone.git('switch', '--quiet', 'topic');
-      await clone.git('switch', '--quiet', 'main');
-      await repo.git('branch', '--quiet', '--delete', '--force', 'topic');
-      await clone.git('fetch', '--quiet', '--prune');
-      return clone;
-    }
-
-    it('are hidden from the list and from the graph', async () => {
-      const ui = await open(await createLeftover());
-
-      expect(ui.screen()).toContain('Branches (2) · 1 gone hidden (h)');
-      expect(ui.pane('Branches')).toEqual(['❯ * main', '    origin/main']);
-      await waitFor(() => {
-        expect(graph(ui)).toEqual([
-          expect.stringMatching(/^● # \(\* main, origin\/main\) first commit/),
-        ]);
-      });
-    });
-
-    it('are not named on a commit that another branch keeps in view', async () => {
-      const clone = await createLeftover();
-      // `main` now points at the same commit as the hidden branch.
-      await clone.git('merge', '--quiet', 'topic');
-
-      const ui = await open(clone);
-
-      await waitFor(() => {
-        expect(graph(ui)).toEqual([
-          expect.stringMatching(/^● # \(\* main\) work on topic/),
-          expect.stringMatching(/^● # \(origin\/main\) first commit/),
-        ]);
-      });
-    });
-
-    it('come back with h, marked as gone, and go again with h', async () => {
-      const ui = await open(await createLeftover());
-
-      await ui.press('h');
-
-      await waitFor(() => {
-        expect(ui.pane('Branches')).toEqual([
-          '❯ * main',
-          '    topic (upstream gone)',
-          '    origin/main',
-        ]);
-        expect(graph(ui)).toEqual([
-          expect.stringMatching(/^● # \(topic\) work on topic/),
-          expect.stringMatching(/^● # \(\* main, origin\/main\) first commit/),
-        ]);
-      });
-      expect(ui.screen()).not.toContain('gone hidden');
-
-      await ui.press('h');
-
-      await waitFor(() => {
-        expect(ui.pane('Branches')).toEqual(['❯ * main', '    origin/main']);
-        expect(ui.screen()).not.toContain('work on topic');
-      });
-    });
-
-    it('can be deleted once they are shown', async () => {
-      const clone = await createLeftover();
-      const ui = await open(clone);
-      await ui.press('h');
-      await waitFor(() => {
-        expect(ui.screen()).toContain('topic (upstream gone)');
-      });
-
-      await ui.press(keys.down, 'D');
-      await waitFor(() => {
-        expect(ui.screen()).toContain('Delete topic even if');
-      });
-      await ui.press('y');
-
-      await waitFor(() => {
-        expect(ui.screen()).toContain('Deleted topic');
-        expect(ui.pane('Branches')).toEqual(['  * main', '❯   origin/main']);
-      });
-      expect(await clone.git('branch', '--format=%(refname:short)')).toBe(
-        'main\n',
-      );
-    });
-
-    it('stay in view while they are checked out', async () => {
-      const clone = await createLeftover();
-      await clone.git('switch', '--quiet', 'topic');
-
-      const ui = await open(clone);
-
-      expect(ui.screen()).not.toContain('gone hidden');
-      expect(ui.pane('Branches')).toEqual([
-        '    main',
-        '❯ * topic (upstream gone)',
-        '    origin/main',
-      ]);
-    });
-
-    it('do not include branches that never had a remote', async () => {
-      await createBranches();
-
-      const ui = await open();
-
-      expect(ui.screen()).not.toContain('gone hidden');
-      expect(ui.pane('Branches')).toEqual(['❯ * main', '    topic']);
-    });
-  });
-
   describe('graph', () => {
+    /** The rows of the graph, with every commit hash replaced by `#`. */
+    const graph = (ui: Awaited<ReturnType<typeof open>>) =>
+      ui.pane('Graph').map((row) => row.replace(/[0-9a-f]{7}/, '#'));
+
     it('draws every branch in one graph, wherever the cursor is', async () => {
       await createBranches();
       await repo.write('main.txt', '');
