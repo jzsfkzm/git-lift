@@ -18,7 +18,7 @@ describe('parseBranches', () => {
         'a',
         '1',
         '',
-        'origin/a',
+        'refs/remotes/origin/a',
         'ahead 2',
         '1',
         's',
@@ -29,7 +29,7 @@ describe('parseBranches', () => {
         'b',
         '1',
         '',
-        'origin/b',
+        'refs/remotes/origin/b',
         'behind 3',
         '1',
         's',
@@ -40,13 +40,33 @@ describe('parseBranches', () => {
         'c',
         '1',
         '',
-        'origin/c',
+        'refs/remotes/origin/c',
         'ahead 4, behind 5',
         '1',
         's',
       ) +
-      record(' ', 'refs/heads/d', 'd', '1', '', 'origin/d', 'gone', '1', 's') +
-      record(' ', 'refs/heads/e', 'e', '1', '', 'origin/e', '', '1', 's') +
+      record(
+        ' ',
+        'refs/heads/d',
+        'd',
+        '1',
+        '',
+        'refs/remotes/origin/d',
+        'gone',
+        '1',
+        's',
+      ) +
+      record(
+        ' ',
+        'refs/heads/e',
+        'e',
+        '1',
+        '',
+        'refs/remotes/origin/e',
+        '',
+        '1',
+        's',
+      ) +
       record(' ', 'refs/heads/f', 'f', '1', '', '', '', '1', 's');
 
     expect(
@@ -59,11 +79,11 @@ describe('parseBranches', () => {
         branch.upstreamGone,
       ]),
     ).toEqual([
-      ['a', true, 'origin/a', 2, 0, false],
-      ['b', false, 'origin/b', 0, 3, false],
-      ['c', false, 'origin/c', 4, 5, false],
-      ['d', false, 'origin/d', 0, 0, true],
-      ['e', false, 'origin/e', 0, 0, false],
+      ['a', true, 'refs/remotes/origin/a', 2, 0, false],
+      ['b', false, 'refs/remotes/origin/b', 0, 3, false],
+      ['c', false, 'refs/remotes/origin/c', 4, 5, false],
+      ['d', false, 'refs/remotes/origin/d', 0, 0, true],
+      ['e', false, 'refs/remotes/origin/e', 0, 0, false],
       ['f', false, undefined, 0, 0, false],
     ]);
   });
@@ -161,7 +181,7 @@ describe('branch operations', () => {
           name: 'main',
           kind: 'local',
           current: true,
-          upstream: 'origin/main',
+          upstream: 'refs/remotes/origin/main',
           upstreamGone: false,
           ahead: 1,
           behind: 1,
@@ -189,7 +209,11 @@ describe('branch operations', () => {
 
       expect(await repository.getBranches()).toMatchObject([
         { name: 'main', upstreamGone: false },
-        { name: 'topic', upstream: 'origin/topic', upstreamGone: true },
+        {
+          name: 'topic',
+          upstream: 'refs/remotes/origin/topic',
+          upstreamGone: true,
+        },
         { name: 'origin/main' },
       ]);
     });
@@ -219,7 +243,7 @@ describe('branch operations', () => {
 
       expect(await repository.getBranches()).toMatchObject([
         { name: 'main', current: false },
-        { name: 'topic', current: true, upstream: 'origin/topic' },
+        { name: 'topic', current: true, upstream: 'refs/remotes/origin/topic' },
         { name: 'origin/main' },
         { name: 'origin/topic' },
       ]);

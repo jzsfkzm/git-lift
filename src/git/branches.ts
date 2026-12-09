@@ -11,7 +11,7 @@ export type Branch = {
   current: boolean;
   /** Commit the branch points at. */
   oid: string;
-  /** Branch this one tracks (e.g. `origin/main`), if any. */
+  /** Full ref of the branch this one tracks, e.g. `refs/remotes/origin/main`. */
   upstream: string | undefined;
   /** Whether the upstream is configured but no longer exists. */
   upstreamGone: boolean;
@@ -51,7 +51,7 @@ const FIELDS = [
   '%(refname:lstrip=2)',
   '%(objectname)',
   '%(symref)',
-  '%(upstream:lstrip=2)',
+  '%(upstream)',
   '%(upstream:track,nobracket)',
   '%(committerdate:unix)',
   '%(contents:subject)',
