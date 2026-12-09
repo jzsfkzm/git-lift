@@ -149,6 +149,42 @@ describe('staging operations', () => {
       ]);
     });
 
+    it('stages and unstages everything at once', async () => {
+      await repo.write('changed.txt', 'one\n');
+      await repo.write('removed.txt', 'one\n');
+      await repo.commitAll('add files');
+      await repo.write('changed.txt', 'two\n');
+      await rm(path.join(repo.dir, 'removed.txt'));
+      await repo.write('new/file.txt', '');
+      const repository = await openRepository(repo.dir);
+
+      await repository.stageAll();
+      expect((await repository.getStatus()).files).toMatchObject([
+        { path: 'changed.txt', index: 'M', worktree: '.' },
+        { path: 'new/file.txt', index: 'A', worktree: '.' },
+        { path: 'removed.txt', index: 'D', worktree: '.' },
+      ]);
+
+      await repository.unstageAll();
+      expect((await repository.getStatus()).files).toMatchObject([
+        { path: 'changed.txt', index: '.', worktree: 'M' },
+        { path: 'removed.txt', index: '.', worktree: 'D' },
+        { path: 'new/file.txt', index: '?', worktree: '?' },
+      ]);
+    });
+
+    it('unstages everything before the first commit', async () => {
+      await repo.write('first.txt', '');
+      const repository = await openRepository(repo.dir);
+      await repository.stageAll();
+
+      await repository.unstageAll();
+
+      expect((await repository.getStatus()).files).toMatchObject([
+        { path: 'first.txt', index: '?', worktree: '?' },
+      ]);
+    });
+
     it('rejects when git refuses the operation', async () => {
       const repository = await openRepository(repo.dir);
 

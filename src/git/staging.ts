@@ -8,6 +8,10 @@ export type StagingOperations = {
   stage: (paths: readonly string[]) => Promise<void>;
   /** Removes the given paths (relative to the root) from the index. */
   unstage: (paths: readonly string[]) => Promise<void>;
+  /** Stages every change in the working tree, new files included. */
+  stageAll: () => Promise<void>;
+  /** Empties the index, leaving the working tree as it is. */
+  unstageAll: () => Promise<void>;
 };
 
 export function createStagingOperations(git: Git): StagingOperations {
@@ -35,6 +39,14 @@ export function createStagingOperations(git: Git): StagingOperations {
     async unstage(paths) {
       // Unlike `git restore --staged`, this also works before the first commit.
       await git('reset', '--quiet', '--', ...paths);
+    },
+
+    async stageAll() {
+      await git('add', '--all');
+    },
+
+    async unstageAll() {
+      await git('reset', '--quiet');
     },
   };
 }
