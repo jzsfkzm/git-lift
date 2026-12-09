@@ -1,6 +1,8 @@
 import { Box, Text, useInput } from 'ink';
 import { useCallback, useMemo, useState } from 'react';
 import type { Branch } from '../git/branches.js';
+import type { HistoryRow } from '../git/history.js';
+import { orderByGraph } from './branch-order.js';
 import { judgeBranches, type BranchVisibility } from './branch-visibility.js';
 import { GraphLine } from './graph.js';
 import { moveSelection, scrollAmount } from './navigation.js';
@@ -16,13 +18,16 @@ export const BRANCHES_HINTS =
 /** Commits the graph goes back. Older ones only matter in ancient branches. */
 const GRAPH_LIMIT = 500;
 
+const NO_ROWS: readonly HistoryRow[] = [];
+
 /**
  * The branches of the repository on the left. On the right the graph of how
  * they relate: where they forked, what was merged, how far apart they are.
  * The selected branch stands out in it and is scrolled into view.
  *
  * Both panes are about the branches that `judgeBranches` lets in, which in a
- * shared repository are few among many. `h` shows all of them.
+ * shared repository are few among many. `h` shows all of them. The list is
+ * in the order of the graph, so going down the one goes down the other.
  */
 export function BranchesView({
   repository,
@@ -50,23 +55,19 @@ export function BranchesView({
     () => judgeBranches(all ?? [], staleBranches),
     [all, staleBranches],
   );
-  const list = useMemo(
+  const visible = useMemo(
     () =>
       (all ?? []).filter(
         (candidate) => showAll || !verdicts.get(candidate.ref)?.hidden,
       ),
     [all, verdicts, showAll],
   );
-  const hiddenCount = (all?.length ?? 0) - list.length;
-  const current = list.find((candidate) => candidate.current);
-  const selected = indexOfCursor(list, cursor, current);
-  const branch = list[selected];
 
   // The graph draws the branches of the list, so it waits for them. Joined
   // into a string so that it only loads again when the set changes.
   const drawn = showAll
     ? undefined
-    : list.map((candidate) => candidate.ref).join('\n');
+    : visible.map((candidate) => candidate.ref).join('\n');
   const isListLoaded = all !== undefined;
   const loadGraph = useMemo(
     () =>
@@ -84,7 +85,23 @@ export function BranchesView({
   // While other branches are being drawn the last graph stays: it is the
   // same history, and an empty pane in between would only flicker.
   const graph = useLoader(loadGraph, revision, { keepPrevious: true });
-  const rows = graph.value ?? [];
+  const rows = graph.value ?? NO_ROWS;
+
+  // The list goes by the graph, so the two change together. Until the graph
+  // of the branches to list is in, the list stays as it was: listing them
+  // first and moving them into place afterwards would be restless.
+  const isSettled =
+    all !== undefined && !branches.isLoading && !graph.isLoading;
+  const ordered = useMemo(() => orderByGraph(visible, rows), [visible, rows]);
+  const [settled, setSettled] = useState<readonly Branch[]>([]);
+  if (isSettled && settled !== ordered) {
+    setSettled(ordered);
+  }
+  const list = isSettled ? ordered : settled;
+  const hiddenCount = (all?.length ?? list.length) - list.length;
+  const current = list.find((candidate) => candidate.current);
+  const selected = indexOfCursor(list, cursor, current);
+  const branch = list[selected];
   const remoteBranches = useMemo(
     () =>
       new Set(
@@ -226,7 +243,7 @@ export function BranchesView({
             renderItem={(item) => (
               <BranchLabel branch={item} verdict={verdicts.get(item.ref)} />
             )}
-            emptyText={branches.value ? 'No branches yet' : 'Loading…'}
+            emptyText={isSettled ? 'No branches yet' : 'Loading…'}
           />
         )}
       </Pane>

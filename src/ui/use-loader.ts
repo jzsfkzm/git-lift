@@ -6,9 +6,19 @@ export type Loaded<T> = {
   value: T | undefined;
   /** Why loading failed, if it did. */
   error: string | undefined;
+  /**
+   * Whether what was asked for last is not in yet: `value` and `error` are
+   * those of an earlier load, or there are none.
+   */
+  isLoading: boolean;
 };
 
-type State<T> = Loaded<T> & { load: unknown };
+type State<T> = {
+  load: unknown;
+  revision: number;
+  value: T | undefined;
+  error: string | undefined;
+};
 
 /**
  * Calls `load` and keeps its result, loading again whenever `load` itself or
@@ -27,6 +37,7 @@ export function useLoader<T>(
 ): Loaded<T> {
   const [state, setState] = useState<State<T>>({
     load: undefined,
+    revision,
     value: undefined,
     error: undefined,
   });
@@ -40,12 +51,17 @@ export function useLoader<T>(
     load().then(
       (value) => {
         if (!stale) {
-          setState({ load, value, error: undefined });
+          setState({ load, revision, value, error: undefined });
         }
       },
       (error: unknown) => {
         if (!stale) {
-          setState({ load, value: undefined, error: errorMessage(error) });
+          setState({
+            load,
+            revision,
+            value: undefined,
+            error: errorMessage(error),
+          });
         }
       },
     );
@@ -55,7 +71,10 @@ export function useLoader<T>(
     };
   }, [load, revision]);
 
+  const isLoading =
+    load !== undefined && (state.load !== load || state.revision !== revision);
+
   return state.load === load || keepPrevious
-    ? { value: state.value, error: state.error }
-    : { value: undefined, error: undefined };
+    ? { value: state.value, error: state.error, isLoading }
+    : { value: undefined, error: undefined, isLoading };
 }

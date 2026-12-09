@@ -22,7 +22,7 @@ describe('BranchesView', () => {
 
   /**
    * `main` with one commit, and `topic` with one more on top of it. `main` is
-   * checked out.
+   * checked out. The list has `topic` above `main`, as the graph does.
    */
   async function createBranches() {
     repo = await createTempRepo();
@@ -85,13 +85,35 @@ describe('BranchesView', () => {
 
       expect(ui.screen()).toContain('Branches (3)');
       expect(ui.pane('Branches')).toEqual([
-        '    another',
-        '❯ * main',
         '    topic',
+        '❯ * main',
+        '    another',
       ]);
     });
 
-    it('lists the remote branches that local ones track, after them', async () => {
+    it('lists them in the order of the graph, from the top down', async () => {
+      await createBranches();
+      // On top of `topic`: the newest of the three, and the first by name.
+      await repo.git('switch', '--quiet', '--create', 'atop', 'topic');
+      await repo.write('atop.txt', '');
+      await repo.commitAll('work atop');
+      await repo.git('switch', '--quiet', 'main');
+
+      const ui = await open();
+
+      expect(ui.pane('Branches')).toEqual([
+        '    atop',
+        '    topic',
+        '❯ * main',
+      ]);
+      expect(graph(ui)).toEqual([
+        expect.stringMatching(/^● # \(atop\) work atop/),
+        expect.stringMatching(/^● # \(topic\) work on topic/),
+        expect.stringMatching(/^● # \(\* main\) first commit/),
+      ]);
+    });
+
+    it('lists the remote branches that local ones track', async () => {
       await createBranches();
       const clone = await cloneTempRepo(repo);
       others.push(clone);
@@ -103,10 +125,11 @@ describe('BranchesView', () => {
 
       const ui = await open(clone);
 
-      // With how far the two are apart.
-      expect(ui.pane('Branches')).toEqual([
-        '❯ * main ↑1 ↓1',
+      // With how far the two are apart. Neither commit is older than the
+      // other, so which of them the graph has first is up to git.
+      expect(ui.pane('Branches').sort()).toEqual([
         '    origin/main',
+        '❯ * main ↑1 ↓1',
       ]);
       await waitFor(() => {
         expect(ui.screen()).toContain('on main ↑1 ↓1');
@@ -128,7 +151,7 @@ describe('BranchesView', () => {
 
       const ui = await open();
 
-      expect(ui.pane('Branches')).toEqual(['❯   main', '    topic']);
+      expect(ui.pane('Branches')).toEqual(['❯   topic', '    main']);
       await waitFor(() => {
         expect(ui.screen()).toMatch(/on detached HEAD at [0-9a-f]{7}/);
       });
@@ -138,20 +161,23 @@ describe('BranchesView', () => {
   it('keeps the cursor on its branch when the list changes around it', async () => {
     await createBranches();
     const ui = await open();
-    await ui.press(keys.down);
+    await ui.press(keys.up);
     await waitFor(() => {
-      expect(ui.pane('Branches')).toEqual(['  * main', '❯   topic']);
+      expect(ui.pane('Branches')).toEqual(['❯   topic', '  * main']);
     });
-    await repo.git('branch', 'earlier');
+    await repo.git('switch', '--quiet', '--create', 'newer', 'topic');
+    await repo.write('newer.txt', '');
+    await repo.commitAll('newer work');
+    await repo.git('switch', '--quiet', 'main');
     await repo.git('branch', 'zebra');
 
     await ui.press('r');
 
     await waitFor(() => {
       expect(ui.pane('Branches')).toEqual([
-        '    earlier',
-        '  * main',
+        '    newer',
         '❯   topic',
+        '  * main',
         '    zebra',
       ]);
     });
@@ -231,10 +257,10 @@ describe('BranchesView', () => {
       await waitFor(() => {
         expect(ui.screen()).toContain('Branches (4) · all (h)');
         expect(ui.pane('Branches')).toEqual([
-          '❯ * main',
-          '    topic (upstream gone)',
-          '    origin/main',
           '    origin/topic (gone)',
+          '    topic (upstream gone)',
+          '❯ * main',
+          '    origin/main',
         ]);
         expect(graph(ui)).toEqual([
           expect.stringMatching(/^● # \(origin\/topic, topic\) work on topic/),
@@ -250,16 +276,23 @@ describe('BranchesView', () => {
       });
     });
 
-    it('keeps the graph on screen while it is drawn for other branches', async () => {
+    it('changes the list and the graph together, once the graph is drawn', async () => {
       await createBranches();
       const clone = await cloneTempRepo(repo);
       others.push(clone);
       const { getHistory } = await openRepository(clone.dir);
+      // The graph of all branches is held back until `release` is called.
+      let release: (() => void) | undefined;
       const ui = await renderApp(clone, 'branches', {
         overrides: {
-          // The graph of all branches never arrives.
           getHistory: (options) =>
-            options?.branches ? getHistory(options) : new Promise(() => {}),
+            options?.branches
+              ? getHistory(options)
+              : new Promise((resolve) => {
+                  release = () => {
+                    resolve(getHistory(options));
+                  };
+                }),
         },
       });
       await waitFor(() => {
@@ -267,11 +300,27 @@ describe('BranchesView', () => {
       });
 
       await ui.press('h');
+      await waitFor(() => {
+        expect(release).toBeDefined();
+      });
+
+      // Neither an empty graph, nor branches that will move once it is in.
+      expect(ui.pane('Branches')).toEqual(['❯ * main', '    origin/main']);
+      expect(graph(ui)).toEqual(onlyMain);
+
+      release?.();
 
       await waitFor(() => {
-        expect(ui.screen()).toContain('Branches (3) · all (h)');
+        expect(ui.pane('Branches')).toEqual([
+          '    origin/topic',
+          '❯ * main',
+          '    origin/main',
+        ]);
+        expect(graph(ui)).toEqual([
+          expect.stringMatching(/^● # \(origin\/topic\) work on topic/),
+          ...onlyMain,
+        ]);
       });
-      expect(graph(ui)).toEqual(onlyMain);
     });
 
     it('lets a branch that is gone be deleted once it is shown', async () => {
@@ -286,7 +335,7 @@ describe('BranchesView', () => {
         expect(ui.screen()).toContain('topic (upstream gone)');
       });
 
-      await ui.press(keys.down, 'D');
+      await ui.press(keys.up, 'D');
       await waitFor(() => {
         expect(ui.screen()).toContain('Delete topic even if');
       });
@@ -294,7 +343,7 @@ describe('BranchesView', () => {
 
       await waitFor(() => {
         expect(ui.screen()).toContain('Deleted topic');
-        expect(ui.pane('Branches')).toEqual(['  * main', '❯   origin/main']);
+        expect(ui.pane('Branches')).toEqual(['❯ * main', '    origin/main']);
       });
       expect(await clone.git('branch', '--format=%(refname:short)')).toBe(
         'main\n',
@@ -310,9 +359,9 @@ describe('BranchesView', () => {
 
       await waitFor(() => {
         expect(ui.pane('Branches')).toEqual([
-          '    main',
           '❯ * topic (upstream gone)',
           '    origin/main',
+          '    main',
         ]);
       });
     });
@@ -358,10 +407,10 @@ describe('BranchesView', () => {
         );
       });
       expect(ui.pane('Branches')).toEqual([
-        '❯ * main',
-        '    topic',
-        '    origin/main',
         '    origin/topic',
+        '    topic',
+        '❯ * main',
+        '    origin/main',
       ]);
     });
   });
@@ -490,7 +539,8 @@ describe('BranchesView', () => {
       addCommits(2, 501);
       const ui = await open();
 
-      await ui.press('k');
+      // Not in the graph, so it is listed after the branches that are.
+      await ui.press('j');
 
       await waitFor(() => {
         expect(ui.screen()).toContain(
@@ -505,11 +555,11 @@ describe('BranchesView', () => {
       await createBranches();
       const ui = await open();
 
-      await ui.press(keys.down, keys.enter);
+      await ui.press(keys.up, keys.enter);
 
       await waitFor(() => {
         expect(ui.screen()).toContain('Checked out topic');
-        expect(ui.pane('Branches')).toEqual(['    main', '❯ * topic']);
+        expect(ui.pane('Branches')).toEqual(['❯ * topic', '    main']);
         expect(ui.screen()).toContain('on topic');
       });
       expect(await currentBranch()).toBe('topic');
@@ -537,13 +587,13 @@ describe('BranchesView', () => {
         expect(ui.screen()).toContain('origin/topic');
       });
 
-      await ui.press('G', keys.enter);
+      await ui.press(keys.up, keys.enter);
 
       const withTopic = [
-        '    main',
         '❯ * topic',
-        '    origin/main',
         '    origin/topic',
+        '    origin/main',
+        '    main',
       ];
       await waitFor(() => {
         expect(ui.pane('Branches')).toEqual(withTopic);
@@ -564,7 +614,7 @@ describe('BranchesView', () => {
       await repo.write('topic.txt', 'uncommitted\n');
       const ui = await open();
 
-      await ui.press(keys.up, keys.enter);
+      await ui.press(keys.down, keys.enter);
 
       await waitFor(() => {
         expect(ui.screen()).toContain(
@@ -581,7 +631,7 @@ describe('BranchesView', () => {
       await createBranches();
       const ui = await open();
 
-      await ui.press(keys.down, 'n');
+      await ui.press(keys.up, 'n');
       await waitFor(() => {
         expect(ui.screen()).toContain('New branch from topic:');
       });
@@ -592,8 +642,8 @@ describe('BranchesView', () => {
         expect(ui.screen()).toContain('Created feature/login from topic');
         expect(ui.pane('Branches')).toEqual([
           '❯ * feature/login',
-          '    main',
           '    topic',
+          '    main',
         ]);
       });
       expect(await subjects('feature/login')).toBe(
@@ -652,7 +702,7 @@ describe('BranchesView', () => {
       await createBranches();
       const ui = await open();
 
-      await ui.press(keys.down, 'R');
+      await ui.press(keys.up, 'R');
       await waitFor(() => {
         expect(ui.screen()).toContain('Rename topic to: topic');
       });
@@ -661,7 +711,7 @@ describe('BranchesView', () => {
 
       await waitFor(() => {
         expect(ui.screen()).toContain('Renamed topic to topic-2');
-        expect(ui.pane('Branches')).toEqual(['  * main', '❯   topic-2']);
+        expect(ui.pane('Branches')).toEqual(['❯   topic-2', '  * main']);
       });
     });
 
@@ -697,7 +747,7 @@ describe('BranchesView', () => {
 
       await waitFor(() => {
         expect(ui.screen()).toContain('Deleted merged');
-        expect(ui.pane('Branches')).toEqual(['  * main', '❯   topic']);
+        expect(ui.pane('Branches')).toEqual(['    topic', '❯ * main']);
       });
     });
 
@@ -705,7 +755,7 @@ describe('BranchesView', () => {
       await createBranches();
       const ui = await open();
 
-      await ui.press(keys.down, 'd');
+      await ui.press(keys.up, 'd');
       await waitFor(() => {
         expect(ui.screen()).toContain('Delete the branch topic?');
       });
@@ -721,7 +771,7 @@ describe('BranchesView', () => {
       await createBranches();
       const ui = await open();
 
-      await ui.press(keys.down, 'd', 'y');
+      await ui.press(keys.up, 'd', 'y');
       await waitFor(() => {
         expect(ui.screen()).toContain("the branch 'topic' is not fully merged");
       });
@@ -762,7 +812,7 @@ describe('BranchesView', () => {
       await createBranches();
       const ui = await open();
 
-      await ui.press(keys.down, 'm');
+      await ui.press(keys.up, 'm');
       await waitFor(() => {
         expect(ui.screen()).toContain('Merge topic into main?');
       });
