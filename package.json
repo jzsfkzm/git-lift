@@ -9,11 +9,14 @@
     "node": ">=22"
   },
   "scripts": {
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "prepare": "husky"
   },
   "devDependencies": {
     "@commitlint/cli": "^21.3.0",
     "@commitlint/config-angular": "^21.3.0",
-    "husky": "^9.1.7"
+    "husky": "^9.1.7",
+    "prettier": "^3.10.2"
   }
 }
