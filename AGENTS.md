@@ -18,13 +18,21 @@ reworked for a terminal and a keyboard.
 Each view fills the terminal and is made of panes: lists on the left, the
 detail of the selected item on the right. Only one view is on screen at a time.
 
-The Branches view is about two kinds of branches: every local one, and the
-ones that are on a remote. A remote branch that was deleted there lingers in
-the repository as `origin/<name>` until it is pruned. The view leaves it out
-of the list and of the graph; `h` shows it. To know what is gone the app asks
-the remotes when it starts and on `r` (`git ls-remote`: nothing is fetched or
-pruned). Until they answer, and when they cannot be asked, the view shows
-what git knows.
+The Branches view is about the branches one works on, not about every branch
+that anybody ever pushed (`branch-visibility.ts`):
+
+- It shows the local branches and the remote branches they track. The default
+  branch of a remote is shown also without a local branch for it.
+- It leaves out a branch that was deleted on the remote, on both sides: the
+  `origin/<name>` that lingers until it is pruned, and the local branch that
+  tracked it. The checked-out branch, `main` and `master` always stay.
+
+`h` shows everything, with what is gone marked as such. The graph draws the
+branches of the list, and the list is in the order of the graph.
+
+To know what is gone the app asks the remotes when it starts and on `r`
+(`git ls-remote`: nothing is fetched or pruned). Until they answer, and when
+they cannot be asked, the view goes by what git knows.
 
 ## Commands
 
@@ -69,7 +77,8 @@ src/
     status.ts          Parser and types for `git status --porcelain=v2`
     staging.ts         Status, stage, unstage, discard, diff, commit
     branches.ts        List, check out, create, rename, delete, merge
-    history.ts         Commit log with its graph, of one ref or of all branches
+    history.ts         Commit log with its graph: of one ref, of chosen
+                       branches, or of all of them
     stashes.ts         List, save, apply, pop, drop, show
     refs.ts            Resolves a ref to a commit
     remotes.ts         Finds the remote branches that a remote no longer has
@@ -80,6 +89,8 @@ src/
     pane.tsx, select-list.tsx, diff-view.tsx, prompt.tsx
                        Building blocks shared by the views
     graph.tsx          Rows of the branch graph: lines, commits, ref labels
+    branch-visibility.ts, branch-order.ts
+                       Which branches the branches view lists, and in what order
     use-loader.ts      Loads data, again when the repository changes
     use-operations.ts  Runs operations one at a time, tracks their outcome
     use-stale-branches.ts
@@ -166,6 +177,10 @@ Tests live next to the code they cover, as `*.test.ts` or `*.test.tsx`.
 - A remote is another temporary repository. Point its URL at a path that does
   not exist to make it fail. To make it hang, give it an `ssh://` URL and set
   `core.sshCommand` to `sleep 30 #`.
+- The graph and the list of branches follow history. Commits made by one test
+  usually share a second, and then git decides which of two unrelated commits
+  comes first. Only expect an order between commits where one is built on top
+  of the other.
 - The tests feed keys to a fake stdin. After changing how keys or the screen
   are handled, also run the built CLI in a real terminal. When a script drives
   it through a pty, the script must keep reading the output: an app that cannot
