@@ -6,16 +6,24 @@ const MAX_BUFFER = 64 * 1024 * 1024;
 export type RunGitOptions = {
   /** Directory to run git in. Defaults to the current working directory. */
   cwd?: string;
+  /**
+   * Stops git, and everything it started, when it aborts. For commands that
+   * can hang, like the ones that talk to a remote.
+   */
+  signal?: AbortSignal;
 };
 
 /** Runs git inside one repository and resolves with its stdout. */
 export type Git = (...args: string[]) => Promise<string>;
 
-/** Thrown when git cannot be started or exits with a non-zero status. */
+/**
+ * Thrown when git cannot be started, exits with a non-zero status, or is
+ * stopped before it finishes.
+ */
 export class GitError extends Error {
   override readonly name = 'GitError';
   readonly args: readonly string[];
-  /** Exit status, or `undefined` when git could not be started at all. */
+  /** Exit status, or `undefined` when git did not get to exit by itself. */
   readonly exitCode: number | undefined;
   /** What git printed before failing. Some commands report there. */
   readonly stdout: string;
@@ -45,6 +53,8 @@ export class GitError extends Error {
  */
 const NON_INTERACTIVE = { GIT_TERMINAL_PROMPT: '0', GIT_EDITOR: ':' };
 
+const STOPPED = 'git was stopped before it finished';
+
 /**
  * Runs `git` with the given arguments and resolves with its stdout.
  *
@@ -55,6 +65,8 @@ export function runGit(
   args: readonly string[],
   options: RunGitOptions = {},
 ): Promise<string> {
+  const { signal } = options;
+
   return new Promise((resolve, reject) => {
     const fail = (
       message: string,
@@ -62,6 +74,11 @@ export function runGit(
     ) => {
       reject(new GitError(args, { message, ...details }));
     };
+
+    if (signal?.aborted) {
+      fail(STOPPED);
+      return;
+    }
 
     const child = spawn('git', args, {
       cwd: options.cwd,
@@ -74,12 +91,32 @@ export function runGit(
       stdio: ['ignore', 'pipe', 'pipe'],
     });
 
+    const stop = () => {
+      if (child.pid === undefined) {
+        return;
+      }
+
+      try {
+        // Git leads a process group (`detached`), so this also reaches what
+        // it started. A surviving ssh would keep the pipes open.
+        process.kill(-child.pid);
+      } catch {
+        // Nothing left to stop.
+      }
+    };
+    const onAbort = () => {
+      stop();
+      // Without waiting for the pipes to close: this must not hang as well.
+      fail(STOPPED);
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+
     const output = { stdout: '', stderr: '' };
     for (const name of ['stdout', 'stderr'] as const) {
       child[name].setEncoding('utf8').on('data', (chunk: string) => {
         output[name] += chunk;
         if (output[name].length > MAX_BUFFER) {
-          child.kill();
+          stop();
           fail(`could not run git (it printed more than ${MAX_BUFFER} bytes)`);
         }
       });
@@ -88,10 +125,12 @@ export function runGit(
     // The process never ran: git is not installed, or the working directory
     // is gone.
     child.on('error', (error) => {
+      signal?.removeEventListener('abort', onAbort);
       fail(`could not run git (${error.message})`);
     });
 
     child.on('close', (exitCode, killedBy) => {
+      signal?.removeEventListener('abort', onAbort);
       if (exitCode === 0) {
         resolve(output.stdout);
       } else if (exitCode === null) {

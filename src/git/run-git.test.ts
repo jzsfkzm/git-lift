@@ -1,4 +1,9 @@
 import { describe, expect, it } from '@jest/globals';
+import { readFileSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
+import path from 'node:path';
+import { createTempDir } from '../test/temp-repo.js';
+import { waitFor } from '../test/wait-for.js';
 import { GitError, runGit } from './run-git.js';
 
 describe('runGit', () => {
@@ -60,6 +65,55 @@ describe('runGit', () => {
     await expect(failure).rejects.toMatchObject({
       exitCode: undefined,
       message: expect.stringContaining('could not run git'),
+    });
+  });
+
+  describe('with a signal', () => {
+    const isRunning = (pid: number) => {
+      try {
+        process.kill(pid, 0);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+
+    it('stops git, and what git started, when the signal aborts', async () => {
+      const dir = await createTempDir();
+      const controller = new AbortController();
+
+      try {
+        // Git runs the alias in a shell, which starts a process that would
+        // outlive both of them, and says which one.
+        const running = runGit(
+          ['-c', 'alias.hang=!sleep 30 & echo $! >pid; wait', 'hang'],
+          { cwd: dir, signal: controller.signal },
+        );
+        let pid = Number.NaN;
+        await waitFor(() => {
+          pid = Number(readFileSync(path.join(dir, 'pid'), 'utf8'));
+          expect(isRunning(pid)).toBe(true);
+        });
+
+        controller.abort();
+
+        await expect(running).rejects.toBeInstanceOf(GitError);
+        await expect(running).rejects.toMatchObject({
+          exitCode: undefined,
+          message: 'git was stopped before it finished',
+        });
+        await waitFor(() => {
+          expect(isRunning(pid)).toBe(false);
+        });
+      } finally {
+        await rm(dir, { recursive: true });
+      }
+    });
+
+    it('does not start git once the signal has aborted', async () => {
+      await expect(
+        runGit(['--version'], { signal: AbortSignal.abort() }),
+      ).rejects.toThrow('git was stopped before it finished');
     });
   });
 });
