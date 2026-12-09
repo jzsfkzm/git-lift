@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react';
 import { BRANCHES_HINTS, BranchesView } from './branches-view.js';
 import { STAGING_HINTS, StagingView } from './staging-view.js';
+import { STASHES_HINTS, StashesView } from './stashes-view.js';
 import type { ViewProps } from './view.js';
 
-export type ViewId = 'branches' | 'staging';
+export type ViewId = 'branches' | 'staging' | 'stashes';
 
 export type ViewDefinition = {
   id: ViewId;
@@ -30,5 +31,12 @@ export const VIEWS: readonly ViewDefinition[] = [
     title: 'Staging',
     hints: STAGING_HINTS,
     component: StagingView,
+  },
+  {
+    id: 'stashes',
+    key: '3',
+    title: 'Stashes',
+    hints: STASHES_HINTS,
+    component: StashesView,
   },
 ];

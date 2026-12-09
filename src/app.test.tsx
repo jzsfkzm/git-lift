@@ -20,6 +20,59 @@ describe('App', () => {
   }
 
   const firstLine = (screen: string) => screen.split('\n')[0];
+  const lastLine = (screen: string) => screen.split('\n').at(-1);
+
+  it('shows the views as tabs, and the repository with its branch', async () => {
+    await createRepo();
+
+    const ui = await renderApp(repo);
+
+    await waitFor(() => {
+      const header = firstLine(ui.screen());
+      expect(header).toContain(' 1 Branches  2 Staging  3 Stashes ');
+      expect(header).toMatch(/ git-cli-test-\w+ on main$/);
+    });
+  });
+
+  it('opens on the branches view and switches with the number keys', async () => {
+    await createRepo();
+    const ui = await renderApp(repo);
+    await waitFor(() => {
+      expect(ui.screen()).toContain('Branches (1)');
+    });
+
+    await ui.press('2');
+    await waitFor(() => {
+      expect(ui.screen()).toContain('Unstaged (0)');
+      expect(ui.screen()).not.toContain('Branches (1)');
+    });
+
+    await ui.press('3');
+    await waitFor(() => {
+      expect(ui.screen()).toContain('Stashes (0)');
+    });
+
+    await ui.press('1');
+    await waitFor(() => {
+      expect(ui.screen()).toContain('Branches (1)');
+    });
+  });
+
+  it('shows the keys of the view that is open, and the ones that always work', async () => {
+    await createRepo();
+    const ui = await renderApp(repo);
+    expect(lastLine(ui.screen())).toMatch(
+      /^ enter checkout · .* m merge\s+J\/K scroll · r reload · q quit$/,
+    );
+
+    await ui.press('3');
+
+    await waitFor(() => {
+      expect(lastLine(ui.screen())).toMatch(
+        /^ s stash · .* d drop\s+J\/K scroll/,
+      );
+    });
+  });
 
   it('fills the terminal, whatever its height', async () => {
     await createRepo();
