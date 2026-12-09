@@ -20,6 +20,15 @@ const GRAPH_LIMIT = 500;
  * they all relate: where they forked, what was merged, how far apart they
  * are. The selected branch stands out in it and is scrolled into view.
  */
+/**
+ * A local branch whose upstream no longer exists was most likely merged and
+ * deleted on the remote. It stays out of sight unless asked for. The branch
+ * that is checked out is never hidden: it is where the user is.
+ */
+function isLeftover(branch: Branch): boolean {
+  return branch.upstreamGone && !branch.current;
+}
+
 export function BranchesView({
   repository,
   isActive,
@@ -33,31 +42,51 @@ export function BranchesView({
   // The cursor stays on a branch, not on a row: branches come and go around
   // it. Until the user moves it, it is on the branch that is checked out.
   const [cursor, setCursor] = useState<{ ref: string; index: number }>();
+  const [showLeftovers, setShowLeftovers] = useState(false);
 
   const loadBranches = useCallback(
     () => repository.getBranches(),
     [repository],
   );
   const branches = useLoader(loadBranches, revision);
-  const list = branches.value ?? [];
+  const all = branches.value;
+  const leftovers = useMemo(() => (all ?? []).filter(isLeftover), [all]);
+  const list = useMemo(
+    () => (all ?? []).filter((it) => showLeftovers || !isLeftover(it)),
+    [all, showLeftovers],
+  );
   const current = list.find((candidate) => candidate.current);
   const selected = indexOfCursor(list, cursor, current);
   const branch = list[selected];
 
-  const loadGraph = useCallback(
-    () => repository.getHistory({ limit: GRAPH_LIMIT }),
-    [repository],
+  // What the list leaves out, the graph leaves out too. Joined into a
+  // string so that the graph only loads again when the set changes.
+  const excluded = showLeftovers
+    ? ''
+    : leftovers.map((leftover) => leftover.ref).join('\n');
+  const isListLoaded = all !== undefined;
+  const loadGraph = useMemo(
+    () =>
+      // Not before the branches are known: it would show the ones to hide.
+      isListLoaded
+        ? () =>
+            repository.getHistory({
+              limit: GRAPH_LIMIT,
+              exclude: excluded ? excluded.split('\n') : [],
+            })
+        : undefined,
+    [repository, isListLoaded, excluded],
   );
   const graph = useLoader(loadGraph, revision);
   const rows = graph.value ?? [];
   const remoteBranches = useMemo(
     () =>
       new Set(
-        (branches.value ?? [])
+        (all ?? [])
           .filter((candidate) => candidate.kind === 'remote')
           .map((candidate) => candidate.name),
       ),
-    [branches.value],
+    [all],
   );
 
   const columns = splitColumns(width);
@@ -92,6 +121,8 @@ export function BranchesView({
         setCursor(target && { ref: target.ref, index: moved });
       } else if (scrolled !== undefined) {
         scroll.scrollBy(scrolled);
+      } else if (input === 'h') {
+        setShowLeftovers(!showLeftovers);
       } else if (!branch) {
         // Every other key acts on the selected branch.
       } else if (key.return) {
@@ -172,7 +203,7 @@ export function BranchesView({
   return (
     <Box width={width} height={height}>
       <Pane
-        title={`Branches (${list.length})`}
+        title={listTitle(list.length, leftovers.length, showLeftovers)}
         width={columns.left}
         height={height}
         isFocused={isActive}
@@ -265,4 +296,15 @@ function graphTitle(
   return tipRow === -1
     ? `Graph · ${branch.name} is older than the last ${GRAPH_LIMIT} commits`
     : `Graph · ${branch.name}`;
+}
+
+function listTitle(
+  shown: number,
+  leftovers: number,
+  showLeftovers: boolean,
+): string {
+  // The key is named here: it only matters when there is something to show.
+  return leftovers > 0 && !showLeftovers
+    ? `Branches (${shown}) · ${leftovers} gone hidden (h)`
+    : `Branches (${shown})`;
 }
