@@ -12,6 +12,7 @@
     "prebuild": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "prepare": "husky"
@@ -19,9 +20,15 @@
   "devDependencies": {
     "@commitlint/cli": "^21.3.0",
     "@commitlint/config-angular": "^21.3.0",
+    "@eslint/js": "^10.0.1",
     "@types/node": "^22.20.7",
+    "eslint": "^10.16.0",
+    "eslint-config-prettier": "^10.2.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.0",
     "husky": "^9.1.7",
     "prettier": "^3.10.2",
-    "typescript": "~6.0.3"
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.75.0"
   }
 }
