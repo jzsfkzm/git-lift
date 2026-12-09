@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react';
+import { BRANCHES_HINTS, BranchesView } from './branches-view.js';
 import { STAGING_HINTS, StagingView } from './staging-view.js';
 import type { ViewProps } from './view.js';
 
-export type ViewId = 'staging';
+export type ViewId = 'branches' | 'staging';
 
 export type ViewDefinition = {
   id: ViewId;
@@ -17,8 +18,15 @@ export type ViewDefinition = {
 /** The views of the app, in the order of their tabs. */
 export const VIEWS: readonly ViewDefinition[] = [
   {
-    id: 'staging',
+    id: 'branches',
     key: '1',
+    title: 'Branches',
+    hints: BRANCHES_HINTS,
+    component: BranchesView,
+  },
+  {
+    id: 'staging',
+    key: '2',
     title: 'Staging',
     hints: STAGING_HINTS,
     component: StagingView,

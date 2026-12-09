@@ -1,0 +1,249 @@
+import { Box, Text, useInput } from 'ink';
+import { useCallback, useMemo, useState } from 'react';
+import type { Branch } from '../git/branches.js';
+import type { HistoryRow } from '../git/history.js';
+import { formatAge } from './format-age.js';
+import { moveSelection, scrollAmount } from './navigation.js';
+import { Pane, PANE_CHROME_ROWS } from './pane.js';
+import { SelectList } from './select-list.js';
+import { useLoader } from './use-loader.js';
+import { useScroll } from './use-scroll.js';
+import { splitColumns, type ViewProps } from './view.js';
+
+export const BRANCHES_HINTS =
+  'enter checkout · n new · R rename · d/D delete · m merge';
+
+/**
+ * Every branch of the repository on the left, the history of the selected one
+ * on the right.
+ */
+export function BranchesView({
+  repository,
+  isActive,
+  revision,
+  width,
+  height,
+  run,
+  ask,
+  notify,
+}: ViewProps) {
+  // The cursor stays on a branch, not on a row: branches come and go around
+  // it. Until the user moves it, it is on the branch that is checked out.
+  const [cursor, setCursor] = useState<{ ref: string; index: number }>();
+
+  const loadBranches = useCallback(
+    () => repository.getBranches(),
+    [repository],
+  );
+  const branches = useLoader(loadBranches, revision);
+  const list = branches.value ?? [];
+  const current = list.find((candidate) => candidate.current);
+  const selected = indexOfCursor(list, cursor, current);
+  const branch = list[selected];
+
+  const ref = branch?.ref;
+  const loadHistory = useMemo(
+    () => (ref === undefined ? undefined : () => repository.getHistory(ref)),
+    [repository, ref],
+  );
+  const history = useLoader(loadHistory, revision);
+
+  const columns = splitColumns(width);
+  const listHeight = Math.max(0, height - PANE_CHROME_ROWS);
+  const scroll = useScroll(ref ?? '', history.value?.length ?? 0, listHeight);
+
+  const remoteOnly = (action: string) => {
+    notify({
+      kind: 'error',
+      text: `Only local branches can be ${action}: check this one out first`,
+    });
+  };
+
+  useInput(
+    (input, key) => {
+      const moved = moveSelection(input, key, selected, list.length);
+      const scrolled = scrollAmount(input, key, listHeight);
+
+      if (moved !== undefined) {
+        const target = list[moved];
+        setCursor(target && { ref: target.ref, index: moved });
+      } else if (scrolled !== undefined) {
+        scroll.scrollBy(scrolled);
+      } else if (!branch) {
+        // Every other key acts on the selected branch.
+      } else if (key.return) {
+        if (branch.current) {
+          notify({ kind: 'info', text: `Already on ${branch.name}` });
+        } else {
+          run(async () => {
+            await repository.checkout(branch);
+            // Follow the checkout: for a remote branch that is a new row.
+            setCursor(undefined);
+          }, `Checked out ${branch.name}`);
+        }
+      } else if (input === 'n') {
+        ask({
+          kind: 'text',
+          label: `New branch from ${branch.name}`,
+          onSubmit: (name) => {
+            run(async () => {
+              await repository.createBranch(name, branch.ref);
+              setCursor(undefined);
+            }, `Created ${name} from ${branch.name}`);
+          },
+        });
+      } else if (input === 'R') {
+        if (branch.kind === 'remote') {
+          remoteOnly('renamed');
+        } else {
+          ask({
+            kind: 'text',
+            label: `Rename ${branch.name} to`,
+            initialValue: branch.name,
+            onSubmit: (name) => {
+              run(
+                () => repository.renameBranch(branch.name, name),
+                `Renamed ${branch.name} to ${name}`,
+              );
+            },
+          });
+        }
+      } else if (input === 'd' || input === 'D') {
+        const force = input === 'D';
+        if (branch.kind === 'remote') {
+          remoteOnly('deleted');
+        } else {
+          ask({
+            kind: 'confirm',
+            question: force
+              ? `Delete ${branch.name} even if its commits are not merged anywhere?`
+              : `Delete the branch ${branch.name}?`,
+            onConfirm: () => {
+              run(
+                () => repository.deleteBranch(branch.name, { force }),
+                `Deleted ${branch.name}`,
+              );
+            },
+          });
+        }
+      } else if (input === 'm') {
+        if (branch.current) {
+          notify({
+            kind: 'error',
+            text: 'A branch cannot be merged into itself',
+          });
+        } else {
+          ask({
+            kind: 'confirm',
+            question: `Merge ${branch.name} into ${current?.name ?? 'the detached HEAD'}?`,
+            onConfirm: () => {
+              run(() => repository.merge(branch.ref), `Merged ${branch.name}`);
+            },
+          });
+        }
+      }
+    },
+    { isActive },
+  );
+
+  return (
+    <Box width={width} height={height}>
+      <Pane
+        title={`Branches (${list.length})`}
+        width={columns.left}
+        height={height}
+        isFocused={isActive}
+      >
+        {branches.error ? (
+          <Text color="red">{branches.error}</Text>
+        ) : (
+          <SelectList
+            items={list}
+            selected={selected}
+            height={listHeight}
+            showCursor={isActive}
+            getKey={(item) => item.ref}
+            renderItem={(item) => <BranchLabel branch={item} />}
+            emptyText={branches.value ? 'No branches yet' : 'Loading…'}
+          />
+        )}
+      </Pane>
+      <Pane
+        title={branch ? `History · ${branch.name}` : 'History'}
+        width={columns.right}
+        height={height}
+      >
+        {history.error ? (
+          <Text color="red">{history.error}</Text>
+        ) : (
+          (history.value ?? [])
+            .slice(scroll.offset, scroll.offset + listHeight)
+            .map((row, index) => (
+              <HistoryLine key={scroll.offset + index} row={row} />
+            ))
+        )}
+      </Pane>
+    </Box>
+  );
+}
+
+/** Finds the row the cursor is on in a list that may have changed. */
+function indexOfCursor(
+  list: readonly Branch[],
+  cursor: { ref: string; index: number } | undefined,
+  current: Branch | undefined,
+): number {
+  if (!cursor) {
+    return current ? list.indexOf(current) : 0;
+  }
+
+  const index = list.findIndex((candidate) => candidate.ref === cursor.ref);
+  // The branch is gone (deleted, renamed): stay on the row it was on.
+  return index === -1
+    ? Math.min(cursor.index, Math.max(0, list.length - 1))
+    : index;
+}
+
+function BranchLabel({ branch }: { branch: Branch }) {
+  // Same colors as `git branch --all`.
+  const color = branch.current
+    ? 'green'
+    : branch.kind === 'remote'
+      ? 'red'
+      : undefined;
+
+  return (
+    <>
+      <Text color={color}>
+        {branch.current ? '* ' : '  '}
+        {branch.name}
+      </Text>
+      {branch.ahead > 0 && <Text color="green">{` ↑${branch.ahead}`}</Text>}
+      {branch.behind > 0 && <Text color="red">{` ↓${branch.behind}`}</Text>}
+      {branch.upstreamGone && <Text dimColor> (upstream gone)</Text>}
+    </>
+  );
+}
+
+function HistoryLine({ row }: { row: HistoryRow }) {
+  const { graph, commit } = row;
+
+  return (
+    <Text wrap="truncate-end">
+      <Text color="magenta">{graph}</Text>
+      {commit && (
+        <>
+          {' '}
+          <Text color="yellow">{commit.hash}</Text>
+          {commit.refs.length > 0 && (
+            <Text color="cyan">{` (${commit.refs.join(', ')})`}</Text>
+          )}{' '}
+          {commit.subject}
+          <Text dimColor>
+            {` · ${commit.author}, ${formatAge(commit.committedAt)}`}
+          </Text>
+        </>
+      )}
+    </Text>
+  );
+}
