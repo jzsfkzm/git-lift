@@ -42,6 +42,12 @@ export function createFakeRepository(
     deleteBranch: jest.fn<Repository['deleteBranch']>().mockResolvedValue(),
     merge: jest.fn<Repository['merge']>().mockResolvedValue(),
     getHistory: jest.fn<Repository['getHistory']>().mockResolvedValue([]),
+    getStashes: jest.fn<Repository['getStashes']>().mockResolvedValue([]),
+    stash: jest.fn<Repository['stash']>().mockResolvedValue(),
+    applyStash: jest.fn<Repository['applyStash']>().mockResolvedValue(),
+    popStash: jest.fn<Repository['popStash']>().mockResolvedValue(),
+    dropStash: jest.fn<Repository['dropStash']>().mockResolvedValue(),
+    getStashDiff: jest.fn<Repository['getStashDiff']>().mockResolvedValue(''),
   };
 }
 

@@ -2,6 +2,7 @@ import { createBranchOperations, type BranchOperations } from './branches.js';
 import { createHistoryOperations, type HistoryOperations } from './history.js';
 import { runGit, type Git } from './run-git.js';
 import { createStagingOperations, type StagingOperations } from './staging.js';
+import { createStashOperations, type StashOperations } from './stashes.js';
 
 /** Git operations bound to one repository. */
 export type Repository = {
@@ -9,7 +10,8 @@ export type Repository = {
   readonly root: string;
 } & StagingOperations &
   BranchOperations &
-  HistoryOperations;
+  HistoryOperations &
+  StashOperations;
 
 /**
  * Opens the repository containing `cwd`.
@@ -27,5 +29,6 @@ export async function openRepository(cwd: string): Promise<Repository> {
     ...createStagingOperations(git),
     ...createBranchOperations(git),
     ...createHistoryOperations(git),
+    ...createStashOperations(git),
   };
 }
