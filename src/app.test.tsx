@@ -1,24 +1,123 @@
-import { afterEach, describe, expect, it } from '@jest/globals';
+import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { cleanup } from 'ink-testing-library';
-import { App } from './app.js';
-import { createFakeRepository, fileStatus } from './test/fake-repository.js';
-import { renderUi } from './test/render-ui.js';
+import type { Repository } from './git/repository.js';
+import { renderApp } from './test/render-app.js';
+import { createTempRepo, type TempRepo } from './test/temp-repo.js';
 import { waitFor } from './test/wait-for.js';
 
-afterEach(cleanup);
-
 describe('App', () => {
-  it('shows the status of the repository', async () => {
-    const repository = createFakeRepository({
-      files: [fileStatus('.M', 'src/app.tsx')],
-    });
+  let repo: TempRepo;
 
-    const { lastFrame } = renderUi(<App repository={repository} />);
+  afterEach(async () => {
+    cleanup();
+    await repo.remove();
+  });
+
+  async function createRepo() {
+    repo = await createTempRepo();
+    await repo.write('file.txt', 'one\n');
+    await repo.commitAll('first commit');
+  }
+
+  const firstLine = (screen: string) => screen.split('\n')[0];
+
+  it('fills the terminal, whatever its height', async () => {
+    await createRepo();
+
+    for (const rows of [12, 30]) {
+      const ui = await renderApp(repo, 'staging', { rows });
+
+      await waitFor(() => {
+        const lines = ui.screen().split('\n');
+        expect(lines).toHaveLength(rows);
+        expect(lines.every((line) => line.length <= 100)).toBe(true);
+      });
+      ui.unmount();
+    }
+  });
+
+  it('says so in the header when there are no commits yet', async () => {
+    repo = await createTempRepo();
+
+    const ui = await renderApp(repo);
 
     await waitFor(() => {
-      expect(lastFrame()).toContain('demo on main');
-      expect(lastFrame()).toContain('src/app.tsx');
-      expect(lastFrame()).toContain('q quit');
+      expect(firstLine(ui.screen())).toContain('on main (no commits yet)');
+    });
+  });
+
+  it('picks up changes made elsewhere with r', async () => {
+    await createRepo();
+    const ui = await renderApp(repo, 'staging');
+    await waitFor(() => {
+      expect(ui.screen()).toContain('Unstaged (0)');
+    });
+    await repo.write('later.txt', '');
+    await repo.git('switch', '--quiet', '--create', 'elsewhere');
+
+    await ui.press('r');
+
+    await waitFor(() => {
+      expect(ui.pane('Unstaged')).toEqual(['❯ ? later.txt']);
+      expect(firstLine(ui.screen())).toContain('on elsewhere');
+    });
+  });
+
+  it('shows why the status could not be read', async () => {
+    await createRepo();
+
+    const ui = await renderApp(repo, 'staging', {
+      overrides: {
+        getStatus: () => Promise.reject(new Error('index file corrupt')),
+      },
+    });
+
+    await waitFor(() => {
+      expect(ui.screen()).toContain('index file corrupt');
+    });
+  });
+
+  it('keeps a long failure to its first lines', async () => {
+    await createRepo();
+    await repo.write('file.txt', 'two\n');
+    const stage = jest
+      .fn<Repository['stage']>()
+      .mockRejectedValue(
+        new Error('line one\n\tline two\n\nline three\nline four\nline five'),
+      );
+    const ui = await renderApp(repo, 'staging', { overrides: { stage } });
+    await waitFor(() => {
+      expect(ui.pane('Unstaged')).toEqual(['❯ M file.txt']);
+    });
+
+    await ui.press(' ');
+
+    await waitFor(() => {
+      expect(ui.screen().split('\n').slice(-4, -1)).toEqual([
+        ' line one',
+        '   line two',
+        ' line three …',
+      ]);
+    });
+    expect(ui.screen().split('\n')).toHaveLength(30);
+  });
+
+  it('clears the outcome of an operation on the next reload', async () => {
+    await createRepo();
+    await repo.write('file.txt', 'two\n');
+    const ui = await renderApp(repo, 'staging');
+    await waitFor(() => {
+      expect(ui.pane('Unstaged')).toEqual(['❯ M file.txt']);
+    });
+    await ui.press('c');
+    await waitFor(() => {
+      expect(ui.screen()).toContain('Nothing is staged to commit');
+    });
+
+    await ui.press('r');
+
+    await waitFor(() => {
+      expect(ui.screen()).not.toContain('Nothing is staged to commit');
     });
   });
 });

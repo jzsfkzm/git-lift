@@ -58,7 +58,11 @@ async function main(argv: string[]): Promise<number> {
     return 1;
   }
 
-  const app = render(<App repository={repository} />);
+  // The views fill the terminal, so they get a screen of their own and leave
+  // the scrollback as it was. Ink ignores this without a TTY.
+  const app = render(<App repository={repository} />, {
+    alternateScreen: true,
+  });
   await app.waitUntilExit();
   return 0;
 }

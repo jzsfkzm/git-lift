@@ -1,0 +1,232 @@
+import { Box, Text, useInput } from 'ink';
+import { useMemo, useState } from 'react';
+import {
+  hasStagedChanges,
+  hasUnstagedChanges,
+  type FileStatus,
+} from '../git/status.js';
+import { diffLines, DiffView } from './diff-view.js';
+import { moveSelection, scrollAmount } from './navigation.js';
+import { Pane, PANE_CHROME_ROWS } from './pane.js';
+import { SelectList } from './select-list.js';
+import { useLoader } from './use-loader.js';
+import { useScroll } from './use-scroll.js';
+import { splitColumns, type ViewProps } from './view.js';
+
+export const STAGING_HINTS =
+  'tab list · space stage · a/u all · x discard · c commit · A amend';
+
+type ListId = 'unstaged' | 'staged';
+
+/**
+ * The working tree on its way into a commit: unstaged and staged files on the
+ * left, the diff of the selected file on the right.
+ */
+export function StagingView({
+  repository,
+  status,
+  isActive,
+  revision,
+  width,
+  height,
+  run,
+  ask,
+  notify,
+}: ViewProps) {
+  const [focus, setFocus] = useState<ListId>('unstaged');
+  const [cursors, setCursors] = useState({ unstaged: 0, staged: 0 });
+
+  // Git lists tracked files before untracked ones, so staging a new file would
+  // move it. A single order by path keeps every row where it is.
+  const lists = useMemo(() => {
+    const files = [...(status?.files ?? [])].sort(byPath);
+    return {
+      unstaged: files.filter(hasUnstagedChanges),
+      staged: files.filter(hasStagedChanges),
+    };
+  }, [status]);
+
+  // An empty list has nothing to act on: work in the other one instead.
+  const other = focus === 'unstaged' ? 'staged' : 'unstaged';
+  const active =
+    lists[focus].length === 0 && lists[other].length > 0 ? other : focus;
+  const isStaged = active === 'staged';
+  // A list can shrink under its cursor.
+  const selected = Math.min(
+    cursors[active],
+    Math.max(0, lists[active].length - 1),
+  );
+  const file = lists[active][selected];
+
+  const { path, origPath, index } = file ?? {};
+  const loadDiff = useMemo(
+    () =>
+      path === undefined || index === undefined
+        ? undefined
+        : () =>
+            repository.getDiff({ path, origPath, index }, { staged: isStaged }),
+    [repository, path, origPath, index, isStaged],
+  );
+  const diff = useLoader(loadDiff, revision);
+
+  const columns = splitColumns(width);
+  const upperHeight = Math.ceil(height / 2);
+  const lowerHeight = height - upperHeight;
+  const diffHeight = Math.max(0, height - PANE_CHROME_ROWS);
+  const diffLineCount = useMemo(
+    () => diffLines(diff.value ?? '').length,
+    [diff.value],
+  );
+  const scroll = useScroll(
+    `${active}:${path ?? ''}`,
+    diffLineCount,
+    diffHeight,
+  );
+
+  useInput(
+    (input, key) => {
+      const moved = moveSelection(input, key, selected, lists[active].length);
+      const scrolled = scrollAmount(input, key, diffHeight);
+
+      if (moved !== undefined) {
+        setCursors({ ...cursors, [active]: moved });
+      } else if (scrolled !== undefined) {
+        scroll.scrollBy(scrolled);
+      } else if (key.tab || key.leftArrow || key.rightArrow) {
+        setFocus(active === 'unstaged' ? 'staged' : 'unstaged');
+      } else if (input === ' ' || key.return) {
+        if (file) {
+          run(() =>
+            isStaged
+              ? repository.unstage(pathsOf(file))
+              : repository.stage([file.path]),
+          );
+        }
+      } else if (input === 'a') {
+        run(() => repository.stageAll());
+      } else if (input === 'u') {
+        run(() => repository.unstageAll());
+      } else if (input === 'x') {
+        if (file && !isStaged) {
+          ask({
+            kind: 'confirm',
+            question:
+              file.index === '?'
+                ? `Delete the new file ${file.path}? This cannot be undone.`
+                : `Discard the unstaged changes to ${file.path}? This cannot be undone.`,
+            onConfirm: () => {
+              run(() => repository.discard(file));
+            },
+          });
+        } else if (file) {
+          notify({ kind: 'error', text: 'Unstage the file to discard it' });
+        }
+      } else if (input === 'c') {
+        if (lists.staged.length === 0) {
+          notify({ kind: 'error', text: 'Nothing is staged to commit' });
+        } else {
+          ask({
+            kind: 'text',
+            label: 'Commit message',
+            onSubmit: (message) => {
+              run(() => repository.commit(message), 'Committed');
+            },
+          });
+        }
+      } else if (input === 'A') {
+        if (lists.staged.length === 0) {
+          notify({ kind: 'error', text: 'Nothing is staged to amend with' });
+        } else {
+          ask({
+            kind: 'confirm',
+            question: 'Add the staged changes to the last commit?',
+            onConfirm: () => {
+              run(() => repository.amend(), 'Amended the last commit');
+            },
+          });
+        }
+      }
+    },
+    { isActive },
+  );
+
+  const renderList = (id: ListId, listHeight: number) => (
+    <Pane
+      title={`${id === 'unstaged' ? 'Unstaged' : 'Staged'} (${lists[id].length})`}
+      width={columns.left}
+      height={listHeight}
+      isFocused={isActive && active === id}
+    >
+      <SelectList
+        items={lists[id]}
+        selected={id === active ? selected : cursors[id]}
+        height={Math.max(0, listHeight - PANE_CHROME_ROWS)}
+        showCursor={isActive && active === id}
+        getKey={(item) => item.path}
+        renderItem={(item) => <FileLabel file={item} list={id} />}
+        emptyText={id === 'unstaged' ? 'No unstaged changes' : 'Nothing staged'}
+      />
+    </Pane>
+  );
+
+  return (
+    <Box width={width} height={height}>
+      <Box flexDirection="column">
+        {renderList('unstaged', upperHeight)}
+        {renderList('staged', lowerHeight)}
+      </Box>
+      <Pane
+        title={file ? `Diff · ${describe(file, active)}` : 'Diff'}
+        width={columns.right}
+        height={height}
+      >
+        {diff.error ? (
+          <Text color="red">{diff.error}</Text>
+        ) : !file ? (
+          <Text dimColor>
+            {status ? 'Nothing to commit, working tree clean' : 'Loading…'}
+          </Text>
+        ) : diff.value === '' ? (
+          <Text dimColor>No changes to show</Text>
+        ) : (
+          <DiffView
+            text={diff.value ?? ''}
+            offset={scroll.offset}
+            height={diffHeight}
+          />
+        )}
+      </Pane>
+    </Box>
+  );
+}
+
+function FileLabel({ file, list }: { file: FileStatus; list: ListId }) {
+  // Same colors as `git status --short`: staged in green, the rest in red.
+  return list === 'staged' ? (
+    <>
+      <Text color="green">{file.index}</Text> {describe(file, list)}
+    </>
+  ) : (
+    <>
+      {/* Git has seven codes for the ways two sides can conflict. */}
+      <Text color="red">{file.conflicted ? 'U' : file.worktree}</Text>{' '}
+      {file.path}
+    </>
+  );
+}
+
+/** A staged rename is shown with where the file came from. */
+function describe(file: FileStatus, list: ListId): string {
+  return list === 'staged' && file.origPath
+    ? `${file.origPath} → ${file.path}`
+    : file.path;
+}
+
+/** A staged rename covers two index entries: the new path and the old one. */
+function pathsOf(file: FileStatus): string[] {
+  return file.origPath ? [file.path, file.origPath] : [file.path];
+}
+
+function byPath(a: FileStatus, b: FileStatus): number {
+  return a.path < b.path ? -1 : a.path > b.path ? 1 : 0;
+}
