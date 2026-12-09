@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process';
+import { spawn } from 'node:child_process';
 
 /** Largest git output we are willing to buffer (e.g. a status of a huge tree). */
 const MAX_BUFFER = 64 * 1024 * 1024;
@@ -56,42 +56,53 @@ export function runGit(
   options: RunGitOptions = {},
 ): Promise<string> {
   return new Promise((resolve, reject) => {
-    execFile(
-      'git',
-      args,
-      {
-        cwd: options.cwd,
-        encoding: 'utf8',
-        maxBuffer: MAX_BUFFER,
-        env: { ...process.env, ...NON_INTERACTIVE },
-      },
-      (error, stdout, stderr) => {
-        if (!error) {
-          resolve(stdout);
-          return;
-        }
+    const fail = (
+      message: string,
+      details: { exitCode?: number; stdout?: string; stderr?: string } = {},
+    ) => {
+      reject(new GitError(args, { message, ...details }));
+    };
 
-        // A string code (e.g. ENOENT) means the process never ran: git is not
-        // installed, or the working directory is gone.
-        if (typeof error.code !== 'number') {
-          reject(
-            new GitError(args, {
-              message: `could not run git (${error.message})`,
-            }),
-          );
-          return;
-        }
+    const child = spawn('git', args, {
+      cwd: options.cwd,
+      env: { ...process.env, ...NON_INTERACTIVE },
+      // A session of its own has no terminal. The programs git starts (ssh
+      // for a passphrase, gpg, a hook) ask there whatever the environment
+      // says, and would do it on top of the UI.
+      detached: true,
+      // Nor is there anything to read: a command that tries gets nothing.
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
 
-        reject(
-          new GitError(args, {
-            message: describeFailure(args, stdout, stderr, error.code),
-            exitCode: error.code,
-            stdout,
-            stderr,
-          }),
-        );
-      },
-    );
+    const output = { stdout: '', stderr: '' };
+    for (const name of ['stdout', 'stderr'] as const) {
+      child[name].setEncoding('utf8').on('data', (chunk: string) => {
+        output[name] += chunk;
+        if (output[name].length > MAX_BUFFER) {
+          child.kill();
+          fail(`could not run git (it printed more than ${MAX_BUFFER} bytes)`);
+        }
+      });
+    }
+
+    // The process never ran: git is not installed, or the working directory
+    // is gone.
+    child.on('error', (error) => {
+      fail(`could not run git (${error.message})`);
+    });
+
+    child.on('close', (exitCode, killedBy) => {
+      if (exitCode === 0) {
+        resolve(output.stdout);
+      } else if (exitCode === null) {
+        fail(`git was stopped (${killedBy ?? 'unknown signal'})`);
+      } else {
+        fail(describeFailure(args, output.stdout, output.stderr, exitCode), {
+          exitCode,
+          ...output,
+        });
+      }
+    });
   });
 }
 

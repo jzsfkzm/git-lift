@@ -45,6 +45,14 @@ describe('runGit', () => {
     await expect(runGit(['var', 'GIT_EDITOR'])).resolves.toBe(':\n');
   });
 
+  it('gives git no terminal to ask on, nor anything to read', async () => {
+    // What ssh does to ask for a passphrase. Git runs the alias in a shell.
+    await expect(
+      runGit(['-c', 'alias.ask=!: </dev/tty', 'ask']),
+    ).rejects.toThrow('/dev/tty');
+    await expect(runGit(['-c', 'alias.read=!cat', 'read'])).resolves.toBe('');
+  });
+
   it('rejects without an exit code when git cannot be started', async () => {
     const failure = runGit(['--version'], { cwd: '/no/such/directory' });
 
