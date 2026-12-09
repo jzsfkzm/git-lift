@@ -1,4 +1,4 @@
-import type { Git } from './run-git.js';
+import { GitError, type Git } from './run-git.js';
 import { parseStatus, type FileStatus, type RepoStatus } from './status.js';
 
 /** Operations on the working tree and the index. */
@@ -17,7 +17,18 @@ export type StagingOperations = {
    * what is in the index, an untracked one is deleted. This cannot be undone.
    */
   discard: (file: Pick<FileStatus, 'path' | 'index'>) => Promise<void>;
+  /**
+   * Returns the patch of one file: what is staged compared to the last
+   * commit, or what is in the working tree compared to the index.
+   */
+  getDiff: (
+    file: Pick<FileStatus, 'path' | 'origPath' | 'index'>,
+    options: { staged: boolean },
+  ) => Promise<string>;
 };
+
+/** The user's diff tools and colors would not survive being parsed. */
+const DIFF = ['diff', '--no-color', '--no-ext-diff'];
 
 export function createStagingOperations(git: Git): StagingOperations {
   return {
@@ -59,6 +70,36 @@ export function createStagingOperations(git: Git): StagingOperations {
         await git('clean', '--force', '--', file.path);
       } else {
         await git('restore', '--worktree', '--', file.path);
+      }
+    },
+
+    async getDiff(file, { staged }) {
+      if (staged) {
+        // Both sides of a rename, or git shows it as an unrelated new file.
+        const paths = file.origPath ? [file.path, file.origPath] : [file.path];
+        return git(...DIFF, '--cached', '--', ...paths);
+      }
+
+      if (file.index !== '?') {
+        return git(...DIFF, '--', file.path);
+      }
+
+      // Git has nothing to compare an untracked file with, so compare it
+      // with an empty file to get it as a patch that adds every line.
+      try {
+        return await git(...DIFF, '--no-index', '--', '/dev/null', file.path);
+      } catch (error) {
+        // With --no-index, status 1 means "they differ", which they always
+        // do. It is also the status of a real failure, which says why.
+        if (
+          error instanceof GitError &&
+          error.exitCode === 1 &&
+          error.stderr === ''
+        ) {
+          return error.stdout;
+        }
+
+        throw error;
       }
     },
   };

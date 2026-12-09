@@ -243,4 +243,68 @@ describe('staging operations', () => {
       ]);
     });
   });
+
+  describe('getDiff', () => {
+    it('shows unstaged and staged changes of the same file apart', async () => {
+      await repo.write('file.txt', 'one\n');
+      await repo.commitAll('add file');
+      await repo.write('file.txt', 'two\n');
+      await repo.git('add', 'file.txt');
+      await repo.write('file.txt', 'three\n');
+      const repository = await openRepository(repo.dir);
+      const file = { path: 'file.txt', index: 'M' } as const;
+
+      const staged = await repository.getDiff(file, { staged: true });
+      const unstaged = await repository.getDiff(file, { staged: false });
+
+      expect(staged).toContain('@@ -1 +1 @@\n-one\n+two\n');
+      expect(unstaged).toContain('@@ -1 +1 @@\n-two\n+three\n');
+    });
+
+    it('shows an untracked file as added lines', async () => {
+      await repo.write('notes/new file.txt', 'first\nsecond\n');
+      const repository = await openRepository(repo.dir);
+
+      const diff = await repository.getDiff(
+        { path: 'notes/new file.txt', index: '?' },
+        { staged: false },
+      );
+
+      expect(diff).toContain('new file mode');
+      expect(diff).toContain('@@ -0,0 +1,2 @@\n+first\n+second\n');
+    });
+
+    it('shows a staged rename as a rename', async () => {
+      await repo.write('old.txt', 'content\n');
+      await repo.commitAll('add file');
+      await repo.git('mv', 'old.txt', 'new.txt');
+      const repository = await openRepository(repo.dir);
+      const [file] = (await repository.getStatus()).files;
+
+      const diff = await repository.getDiff(file!, { staged: true });
+
+      expect(diff).toContain('rename from old.txt\nrename to new.txt\n');
+    });
+
+    it('shows a staged file before the first commit', async () => {
+      await repo.write('first.txt', 'hello\n');
+      await repo.git('add', 'first.txt');
+      const repository = await openRepository(repo.dir);
+
+      const diff = await repository.getDiff(
+        { path: 'first.txt', index: 'A' },
+        { staged: true },
+      );
+
+      expect(diff).toContain('@@ -0,0 +1 @@\n+hello\n');
+    });
+
+    it('rejects when the untracked file is gone', async () => {
+      const repository = await openRepository(repo.dir);
+
+      await expect(
+        repository.getDiff({ path: 'gone.txt', index: '?' }, { staged: false }),
+      ).rejects.toThrow('gone.txt');
+    });
+  });
 });
