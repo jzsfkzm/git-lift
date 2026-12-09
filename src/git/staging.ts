@@ -35,6 +35,13 @@ export type StagingOperations = {
 const DIFF = ['diff', '--no-color', '--no-ext-diff'];
 
 export function createStagingOperations(git: Git): StagingOperations {
+  /**
+   * Runs a command that takes paths, which are passed literally: a file
+   * named `*.ts` or `:x` is just a file. Only for those commands, because
+   * others (e.g. `git stash`) use pathspec patterns internally and break.
+   */
+  const gitWithPaths: Git = (...args) => git('--literal-pathspecs', ...args);
+
   return {
     async getStatus() {
       // Reading the status must not take locks that would make a git command
@@ -53,12 +60,12 @@ export function createStagingOperations(git: Git): StagingOperations {
     },
 
     async stage(paths) {
-      await git('add', '--', ...paths);
+      await gitWithPaths('add', '--', ...paths);
     },
 
     async unstage(paths) {
       // Unlike `git restore --staged`, this also works before the first commit.
-      await git('reset', '--quiet', '--', ...paths);
+      await gitWithPaths('reset', '--quiet', '--', ...paths);
     },
 
     async stageAll() {
@@ -71,9 +78,9 @@ export function createStagingOperations(git: Git): StagingOperations {
 
     async discard(file) {
       if (file.index === '?') {
-        await git('clean', '--force', '--', file.path);
+        await gitWithPaths('clean', '--force', '--', file.path);
       } else {
-        await git('restore', '--worktree', '--', file.path);
+        await gitWithPaths('restore', '--worktree', '--', file.path);
       }
     },
 
@@ -81,17 +88,23 @@ export function createStagingOperations(git: Git): StagingOperations {
       if (staged) {
         // Both sides of a rename, or git shows it as an unrelated new file.
         const paths = file.origPath ? [file.path, file.origPath] : [file.path];
-        return git(...DIFF, '--cached', '--', ...paths);
+        return gitWithPaths(...DIFF, '--cached', '--', ...paths);
       }
 
       if (file.index !== '?') {
-        return git(...DIFF, '--', file.path);
+        return gitWithPaths(...DIFF, '--', file.path);
       }
 
       // Git has nothing to compare an untracked file with, so compare it
       // with an empty file to get it as a patch that adds every line.
       try {
-        return await git(...DIFF, '--no-index', '--', '/dev/null', file.path);
+        return await gitWithPaths(
+          ...DIFF,
+          '--no-index',
+          '--',
+          '/dev/null',
+          file.path,
+        );
       } catch (error) {
         // With --no-index, status 1 means "they differ", which they always
         // do. It is also the status of a real failure, which says why.

@@ -20,9 +20,7 @@ export async function openRepository(cwd: string): Promise<Repository> {
   const root = (await runGit(['rev-parse', '--show-toplevel'], { cwd })).trim();
 
   // Status paths are relative to the top level, so every command runs there.
-  // Paths are passed literally: a file named `*.ts` or `:x` is just a file.
-  const git: Git = (...args) =>
-    runGit(['--literal-pathspecs', ...args], { cwd: root });
+  const git: Git = (...args) => runGit(args, { cwd: root });
 
   return {
     root,
