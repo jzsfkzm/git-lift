@@ -1,18 +1,18 @@
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { runGit } from '../git/run-git.js';
+import { runGit, type Git } from '../git/run-git.js';
 
 export type TempRepo = {
   /** Absolute, symlink-free path of the repository root. */
   dir: string;
   /** Runs git inside the repository. */
-  git(...args: string[]): Promise<string>;
+  git: Git;
   /** Writes a file, creating parent directories. `file` is relative to `dir`. */
-  write(file: string, content: string): Promise<void>;
+  write: (file: string, content: string) => Promise<void>;
   /** Stages everything and commits it. */
-  commitAll(message: string): Promise<void>;
-  remove(): Promise<void>;
+  commitAll: (message: string) => Promise<void>;
+  remove: () => Promise<void>;
 };
 
 /** Creates an empty directory under the system temp directory. */
@@ -36,7 +36,7 @@ export async function cloneTempRepo(origin: TempRepo): Promise<TempRepo> {
 }
 
 function tempRepoAt(dir: string): TempRepo {
-  const git = (...args: string[]) => runGit(args, { cwd: dir });
+  const git: Git = (...args) => runGit(args, { cwd: dir });
 
   return {
     dir,

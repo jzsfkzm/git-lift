@@ -1,4 +1,5 @@
-import { GitError, type Git } from './run-git.js';
+import { resolveRef } from './refs.js';
+import type { Git } from './run-git.js';
 
 export type Stash = {
   /**
@@ -41,26 +42,13 @@ export type StashOperations = {
 const FORMAT = ['%H', '%ct', '%gs'].join('%x00');
 
 export function createStashOperations(git: Git): StashOperations {
-  /** Resolves a ref to a commit, or `undefined` if there is no such ref. */
-  async function resolve(ref: string): Promise<string | undefined> {
-    try {
-      return (await git('rev-parse', '--verify', '--quiet', ref)).trim();
-    } catch (error) {
-      if (error instanceof GitError && error.exitCode === 1) {
-        return undefined;
-      }
-
-      throw error;
-    }
-  }
-
   /**
    * Pop and drop only take a position in the list. Make sure the position
    * still holds the stash the user was looking at, so that a list that
    * changed in the meantime cannot make them lose a different one.
    */
   async function verify(stash: Pick<Stash, 'ref' | 'oid'>): Promise<void> {
-    if ((await resolve(stash.ref)) !== stash.oid) {
+    if ((await resolveRef(git, stash.ref)) !== stash.oid) {
       throw new Error('The stash list has changed, reload and try again');
     }
   }
@@ -71,7 +59,7 @@ export function createStashOperations(git: Git): StashOperations {
     },
 
     async stash({ message, includeUntracked = false } = {}) {
-      const before = await resolve('refs/stash');
+      const before = await resolveRef(git, 'refs/stash');
       await git(
         'stash',
         'push',
@@ -81,7 +69,7 @@ export function createStashOperations(git: Git): StashOperations {
       );
 
       // Git exits successfully when there was nothing to stash.
-      if ((await resolve('refs/stash')) === before) {
+      if ((await resolveRef(git, 'refs/stash')) === before) {
         throw new Error('No local changes to stash');
       }
     },
