@@ -18,6 +18,10 @@ reworked for a terminal and a keyboard.
 Each view fills the terminal and is made of panes: lists on the left, the
 detail of the selected item on the right. Only one view is on screen at a time.
 
+The Branches view leaves out local branches whose upstream is gone, i.e. that
+were deleted on the remote: from the list and from the graph. `h` shows them.
+The branch that is checked out is never left out.
+
 ## Commands
 
 | Command                | What it does                                        |
