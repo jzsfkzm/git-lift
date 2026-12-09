@@ -194,4 +194,190 @@ describe('branch operations', () => {
       ]);
     });
   });
+
+  describe('checkout', () => {
+    it('switches to a local branch', async () => {
+      await repo.write('file.txt', '');
+      await repo.commitAll('first commit');
+      await repo.git('branch', 'topic');
+      const repository = await openRepository(repo.dir);
+
+      await repository.checkout({ name: 'topic', kind: 'local' });
+
+      expect(await localBranches()).toEqual(['main', '* topic']);
+    });
+
+    it('creates a tracking branch for a remote branch', async () => {
+      await repo.write('file.txt', '');
+      await repo.commitAll('first commit');
+      await repo.git('branch', 'topic');
+      const clone = await cloneTempRepo(repo);
+      others.push(clone);
+      const repository = await openRepository(clone.dir);
+
+      await repository.checkout({ name: 'origin/topic', kind: 'remote' });
+
+      expect(await repository.getBranches()).toMatchObject([
+        { name: 'main', current: false },
+        { name: 'topic', current: true, upstream: 'origin/topic' },
+        { name: 'origin/main' },
+        { name: 'origin/topic' },
+      ]);
+    });
+
+    it('rejects when local changes would be overwritten', async () => {
+      await repo.write('file.txt', 'one\n');
+      await repo.commitAll('first commit');
+      await repo.git('switch', '--quiet', '--create', 'topic');
+      await repo.write('file.txt', 'two\n');
+      await repo.commitAll('change on topic');
+      await repo.write('file.txt', 'uncommitted\n');
+      const repository = await openRepository(repo.dir);
+
+      await expect(
+        repository.checkout({ name: 'main', kind: 'local' }),
+      ).rejects.toThrow('would be overwritten by checkout');
+      expect(await localBranches()).toEqual(['main', '* topic']);
+    });
+  });
+
+  describe('createBranch', () => {
+    it('creates a branch at the start point and switches to it', async () => {
+      await repo.write('file.txt', 'one\n');
+      await repo.commitAll('first commit');
+      await repo.git('branch', 'base');
+      await repo.write('file.txt', 'two\n');
+      await repo.commitAll('second commit');
+      const repository = await openRepository(repo.dir);
+
+      await repository.createBranch('feature/new', 'base');
+
+      expect(await localBranches()).toEqual(['base', '* feature/new', 'main']);
+      expect(await repo.git('log', '--format=%s', 'feature/new')).toBe(
+        'first commit\n',
+      );
+    });
+
+    it.each(['has space', '-x', '--force', 'main'])(
+      'rejects the name %j',
+      async (name) => {
+        await repo.write('file.txt', '');
+        await repo.commitAll('first commit');
+        const repository = await openRepository(repo.dir);
+
+        await expect(repository.createBranch(name, 'main')).rejects.toThrow();
+        expect(await localBranches()).toEqual(['* main']);
+      },
+    );
+  });
+
+  describe('renameBranch', () => {
+    it('renames a branch, also the current one', async () => {
+      await repo.write('file.txt', '');
+      await repo.commitAll('first commit');
+      await repo.git('branch', 'topic');
+      const repository = await openRepository(repo.dir);
+
+      await repository.renameBranch('topic', 'feature/topic');
+      await repository.renameBranch('main', 'trunk');
+
+      expect(await localBranches()).toEqual(['feature/topic', '* trunk']);
+    });
+
+    it('rejects a name that reads like an option', async () => {
+      await repo.write('file.txt', '');
+      await repo.commitAll('first commit');
+      const repository = await openRepository(repo.dir);
+
+      await expect(
+        repository.renameBranch('main', '--force'),
+      ).rejects.toThrow();
+      expect(await localBranches()).toEqual(['* main']);
+    });
+  });
+
+  describe('deleteBranch', () => {
+    beforeEach(async () => {
+      await repo.write('file.txt', 'one\n');
+      await repo.commitAll('first commit');
+      await repo.git('branch', 'merged');
+      await repo.git('switch', '--quiet', '--create', 'unmerged');
+      await repo.write('file.txt', 'two\n');
+      await repo.commitAll('work in progress');
+      await repo.git('switch', '--quiet', 'main');
+    });
+
+    it('deletes a branch whose commits are merged', async () => {
+      const repository = await openRepository(repo.dir);
+
+      await repository.deleteBranch('merged');
+
+      expect(await localBranches()).toEqual(['* main', 'unmerged']);
+    });
+
+    it('refuses to lose commits unless forced', async () => {
+      const repository = await openRepository(repo.dir);
+
+      await expect(repository.deleteBranch('unmerged')).rejects.toThrow(
+        'not fully merged',
+      );
+      expect(await localBranches()).toEqual(['* main', 'merged', 'unmerged']);
+
+      await repository.deleteBranch('unmerged', { force: true });
+      expect(await localBranches()).toEqual(['* main', 'merged']);
+    });
+
+    it('refuses to delete the current branch', async () => {
+      const repository = await openRepository(repo.dir);
+
+      await expect(repository.deleteBranch('main')).rejects.toThrow();
+      expect(await localBranches()).toContain('* main');
+    });
+  });
+
+  describe('merge', () => {
+    beforeEach(async () => {
+      await repo.write('file.txt', 'one\n');
+      await repo.commitAll('first commit');
+      await repo.git('switch', '--quiet', '--create', 'topic');
+      await repo.write('file.txt', 'topic\n');
+      await repo.commitAll('change on topic');
+      await repo.git('switch', '--quiet', 'main');
+    });
+
+    it('brings the commits of a branch into the current one', async () => {
+      const repository = await openRepository(repo.dir);
+
+      await repository.merge('topic');
+
+      expect(await repo.git('log', '--format=%s', 'main')).toBe(
+        'change on topic\nfirst commit\n',
+      );
+    });
+
+    it('creates a merge commit without asking for a message', async () => {
+      await repo.write('other.txt', '');
+      await repo.commitAll('change on main');
+      const repository = await openRepository(repo.dir);
+
+      await repository.merge('topic');
+
+      expect(await repo.git('log', '--format=%s', '--max-count=1')).toBe(
+        "Merge branch 'topic'\n",
+      );
+    });
+
+    it('rejects when the branches conflict, leaving the conflict to resolve', async () => {
+      await repo.write('file.txt', 'main\n');
+      await repo.commitAll('change on main');
+      const repository = await openRepository(repo.dir);
+
+      await expect(repository.merge('topic')).rejects.toThrow(
+        'Merge conflict in file.txt',
+      );
+      expect((await repository.getStatus()).files).toMatchObject([
+        { path: 'file.txt', conflicted: true },
+      ]);
+    });
+  });
 });

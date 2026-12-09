@@ -28,6 +28,21 @@ export type Branch = {
 export type BranchOperations = {
   /** Lists local branches, then remote ones, each sorted by name. */
   getBranches: () => Promise<Branch[]>;
+  /**
+   * Switches to a local branch. For a remote branch, creates the local
+   * branch that tracks it and switches to that.
+   */
+  checkout: (branch: Pick<Branch, 'name' | 'kind'>) => Promise<void>;
+  /** Creates a branch at `startPoint` and switches to it. */
+  createBranch: (name: string, startPoint: string) => Promise<void>;
+  renameBranch: (name: string, newName: string) => Promise<void>;
+  /**
+   * Deletes a local branch. Git refuses if its commits are not merged
+   * anywhere else, unless `force` is set.
+   */
+  deleteBranch: (name: string, options?: { force?: boolean }) => Promise<void>;
+  /** Merges the given branch into the one that is checked out. */
+  merge: (name: string) => Promise<void>;
 };
 
 const FIELDS = [
@@ -55,6 +70,37 @@ export function createBranchOperations(git: Git): BranchOperations {
         'refs/remotes',
       );
       return parseBranches(output);
+    },
+
+    async checkout(branch) {
+      if (branch.kind === 'remote') {
+        await git('switch', '--quiet', '--track', branch.name);
+      } else {
+        await git('switch', '--quiet', branch.name);
+      }
+    },
+
+    async createBranch(name, startPoint) {
+      await git('switch', '--quiet', '--create', name, startPoint);
+    },
+
+    async renameBranch(name, newName) {
+      await git('branch', '--move', '--', name, newName);
+    },
+
+    async deleteBranch(name, { force = false } = {}) {
+      await git(
+        'branch',
+        '--quiet',
+        '--delete',
+        ...(force ? ['--force'] : []),
+        '--',
+        name,
+      );
+    },
+
+    async merge(name) {
+      await git('merge', '--quiet', '--no-edit', name);
     },
   };
 }
