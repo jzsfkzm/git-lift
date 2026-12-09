@@ -1,0 +1,11 @@
+{
+  "name": "git-cli",
+  "version": "1.0.0",
+  "description": "Interactive terminal UI for everyday git operations",
+  "license": "ISC",
+  "author": "",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  }
+}
