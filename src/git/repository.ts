@@ -1,4 +1,5 @@
 import { createBranchOperations, type BranchOperations } from './branches.js';
+import { createHistoryOperations, type HistoryOperations } from './history.js';
 import { runGit, type Git } from './run-git.js';
 import { createStagingOperations, type StagingOperations } from './staging.js';
 
@@ -7,7 +8,8 @@ export type Repository = {
   /** Absolute path of the working tree's top-level directory. */
   readonly root: string;
 } & StagingOperations &
-  BranchOperations;
+  BranchOperations &
+  HistoryOperations;
 
 /**
  * Opens the repository containing `cwd`.
@@ -26,5 +28,6 @@ export async function openRepository(cwd: string): Promise<Repository> {
     root,
     ...createStagingOperations(git),
     ...createBranchOperations(git),
+    ...createHistoryOperations(git),
   };
 }

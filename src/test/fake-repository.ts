@@ -41,6 +41,7 @@ export function createFakeRepository(
     renameBranch: jest.fn<Repository['renameBranch']>().mockResolvedValue(),
     deleteBranch: jest.fn<Repository['deleteBranch']>().mockResolvedValue(),
     merge: jest.fn<Repository['merge']>().mockResolvedValue(),
+    getHistory: jest.fn<Repository['getHistory']>().mockResolvedValue([]),
   };
 }
 
