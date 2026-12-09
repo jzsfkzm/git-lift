@@ -14,15 +14,23 @@ export class GitError extends Error {
   readonly args: readonly string[];
   /** Exit status, or `undefined` when git could not be started at all. */
   readonly exitCode: number | undefined;
+  /** What git printed before failing. Some commands report there. */
+  readonly stdout: string;
   readonly stderr: string;
 
   constructor(
     args: readonly string[],
-    details: { message: string; exitCode?: number; stderr?: string },
+    details: {
+      message: string;
+      exitCode?: number;
+      stdout?: string;
+      stderr?: string;
+    },
   ) {
     super(details.message);
     this.args = args;
     this.exitCode = details.exitCode;
+    this.stdout = details.stdout ?? '';
     this.stderr = details.stderr ?? '';
   }
 }
@@ -61,8 +69,9 @@ export function runGit(
 
         reject(
           new GitError(args, {
-            message: describeFailure(args, stderr, error.code),
+            message: describeFailure(args, stdout, stderr, error.code),
             exitCode: error.code,
+            stdout,
             stderr,
           }),
         );
@@ -73,10 +82,13 @@ export function runGit(
 
 function describeFailure(
   args: readonly string[],
+  stdout: string,
   stderr: string,
   exitCode: number,
 ): string {
-  const output = stderr.trim();
+  // Most failures are explained on stderr, but e.g. a merge that stops on
+  // conflicts says so on stdout only.
+  const output = stderr.trim() || stdout.trim();
   if (output) {
     // Git prefixes its own diagnostics; the prefix is noise in a UI.
     return output.replace(/^(fatal|error): /, '');

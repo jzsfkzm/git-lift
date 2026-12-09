@@ -24,6 +24,23 @@ describe('runGit', () => {
     );
   });
 
+  it('keeps what git printed to stdout before failing', async () => {
+    // `git diff --no-index` exits with 1 to say that the files differ.
+    const failure = runGit([
+      'diff',
+      '--no-index',
+      '--',
+      '/dev/null',
+      'package.json',
+    ]);
+
+    await expect(failure).rejects.toMatchObject({
+      exitCode: 1,
+      stdout: expect.stringContaining('+++ b/package.json'),
+      message: expect.stringContaining('+++ b/package.json'),
+    });
+  });
+
   it('rejects without an exit code when git cannot be started', async () => {
     const failure = runGit(['--version'], { cwd: '/no/such/directory' });
 
