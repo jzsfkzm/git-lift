@@ -81,7 +81,9 @@ export function BranchesView({
         : undefined,
     [repository, isListLoaded, drawn],
   );
-  const graph = useLoader(loadGraph, revision);
+  // While other branches are being drawn the last graph stays: it is the
+  // same history, and an empty pane in between would only flicker.
+  const graph = useLoader(loadGraph, revision, { keepPrevious: true });
   const rows = graph.value ?? [];
   const remoteBranches = useMemo(
     () =>

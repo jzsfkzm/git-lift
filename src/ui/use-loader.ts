@@ -17,11 +17,13 @@ type State<T> = Loaded<T> & { load: unknown };
  *
  * While reloading for a new `revision` the previous value stays, so the screen
  * does not flicker. A different `load` asks for different data, so the value
- * of the previous one is not shown in its place.
+ * of the previous one is not shown in its place, unless `keepPrevious` says
+ * that it is the same thing seen another way.
  */
 export function useLoader<T>(
   load: (() => Promise<T>) | undefined,
   revision: number,
+  { keepPrevious = false } = {},
 ): Loaded<T> {
   const [state, setState] = useState<State<T>>({
     load: undefined,
@@ -53,7 +55,7 @@ export function useLoader<T>(
     };
   }, [load, revision]);
 
-  return state.load === load
+  return state.load === load || keepPrevious
     ? { value: state.value, error: state.error }
     : { value: undefined, error: undefined };
 }

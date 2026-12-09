@@ -250,6 +250,30 @@ describe('BranchesView', () => {
       });
     });
 
+    it('keeps the graph on screen while it is drawn for other branches', async () => {
+      await createBranches();
+      const clone = await cloneTempRepo(repo);
+      others.push(clone);
+      const { getHistory } = await openRepository(clone.dir);
+      const ui = await renderApp(clone, 'branches', {
+        overrides: {
+          // The graph of all branches never arrives.
+          getHistory: (options) =>
+            options?.branches ? getHistory(options) : new Promise(() => {}),
+        },
+      });
+      await waitFor(() => {
+        expect(graph(ui)).toEqual(onlyMain);
+      });
+
+      await ui.press('h');
+
+      await waitFor(() => {
+        expect(ui.screen()).toContain('Branches (3) · all (h)');
+      });
+      expect(graph(ui)).toEqual(onlyMain);
+    });
+
     it('lets a branch that is gone be deleted once it is shown', async () => {
       const clone = await createClone();
       await deleteOnRemote();
