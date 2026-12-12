@@ -4,7 +4,7 @@ import type { Branch, Distance } from '../git/branches.js';
 import type { HistoryRow } from '../git/history.js';
 import { orderBranches } from './branch-order.js';
 import { baseBranchOf, describeDistance, formatDistance } from './distance.js';
-import { judgeBranches, type BranchVisibility } from './branch-visibility.js';
+import { judgeBranches } from './branch-visibility.js';
 import { collapseGraph } from './graph-collapse.js';
 import { GraphLine } from './graph.js';
 import { trimGraph } from './graph-trim.js';
@@ -289,7 +289,7 @@ export function BranchesView({
             renderItem={(item) => (
               <BranchLabel
                 branch={item}
-                verdict={verdicts.get(item.ref)}
+                isGone={verdicts.get(item.ref)?.gone ?? false}
                 distance={
                   item.ref === baseRef ? undefined : distances?.get(item.ref)
                 }
@@ -349,12 +349,13 @@ function indexOfCursor(
 
 function BranchLabel({
   branch,
-  verdict,
+  isGone,
   distance,
   width,
 }: {
   branch: Branch;
-  verdict: BranchVisibility | undefined;
+  /** Whether the branch it tracks is deleted on the remote. */
+  isGone: boolean;
   /** How far the branch is from the base, when it is known. */
   distance: Distance | undefined;
   /** Room for the row: the distance goes to its right end. */
@@ -368,7 +369,7 @@ function BranchLabel({
     ...(branch.ahead > 0 ? [` ↑${branch.ahead}`] : []),
     ...(branch.behind > 0 ? [` ↓${branch.behind}`] : []),
   ];
-  const gone = verdict?.gone ? ' (upstream gone)' : '';
+  const gone = isGone ? ' (remote gone)' : '';
   const aside = distance ? formatDistance(distance) : '';
 
   // Whatever is there is a row of text and cannot be cut at the end of the
@@ -384,14 +385,14 @@ function BranchLabel({
 
   return (
     <>
-      {/* Dimmed: only on screen because everything was asked for. */}
-      <Text color={color} dimColor={verdict?.hidden}>
+      <Text color={color}>
         {mark}
         {name}
       </Text>
       {branch.ahead > 0 && <Text color="green">{` ↑${branch.ahead}`}</Text>}
       {branch.behind > 0 && <Text color="red">{` ↓${branch.behind}`}</Text>}
-      {gone && <Text dimColor>{gone}</Text>}
+      {/* Not dimmed: these are the ones to clean up. */}
+      {gone && <Text color="yellow">{gone}</Text>}
       {showsAside && (
         <Text dimColor={aside === '='}>
           {' '.repeat(Math.max(2, gap))}

@@ -23,14 +23,15 @@ that anybody ever pushed (`branch-visibility.ts`). The list on the left has the
 local branches only, the ones there is something to do with, in the order of
 the graph. The graph draws the remote branches too. What is in view:
 
-- The local branches and the remote branches they track. The default branch of
-  a remote is in view also without a local branch for it.
-- A branch that was deleted on the remote is left out, on both sides: the
-  `origin/<name>` that lingers until it is pruned, and the local branch that
-  tracked it. The checked-out branch, `main` and `master` always stay.
+- Every local branch, always. One whose remote branch was deleted is marked
+  `(remote gone)`, in yellow: those are the ones to clean up, so they are
+  never hidden, whatever they are.
+- The remote branches that a local branch tracks. The default branch of a
+  remote is in view also without a local branch for it. A remote branch that
+  was deleted on the remote, and only lingers until it is pruned, is left out.
 
-`h` shows everything, with what is gone marked as such. The title of the list
-counts what is out of view. A remote branch cannot be selected, so it cannot be
+`h` draws every remote branch in the graph. The title of the list counts what is
+out of view. A remote branch cannot be selected, so it cannot be
 checked out from here: check out a local branch for it with git.
 
 The graph shows only the commits that give it its shape (`graph-collapse.ts`):

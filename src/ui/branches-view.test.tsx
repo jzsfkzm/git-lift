@@ -274,7 +274,7 @@ describe('BranchesView', () => {
     });
   });
 
-  describe('branches that are out of sight', () => {
+  describe('branches that are out of view', () => {
     /**
      * A clone with a local branch for both `main` and `topic`. `main` is
      * checked out.
@@ -324,33 +324,47 @@ describe('BranchesView', () => {
       });
     });
 
-    it('leaves out a branch that was deleted on the remote, on both sides', async () => {
+    it('keeps a branch whose remote branch is gone, and says so', async () => {
       const clone = await createClone();
       await deleteOnRemote();
 
       const ui = await open(clone);
 
-      // Once the remote has answered.
+      // Once the remote has answered. The remote branch, which only lingers
+      // until it is pruned, is out of the graph.
       await waitFor(() => {
-        expect(ui.screen()).toContain('Branches (1) · 2 hidden (h)');
-        expect(names(ui)).toEqual(['❯ * main']);
-        expect(graph(ui)).toEqual(onlyMain);
+        expect(ui.screen()).toContain('Branches (2) · 1 hidden (h)');
+        expect(names(ui)).toEqual(['    topic (remote gone)', '❯ * main']);
+        expect(graph(ui)).toEqual([
+          expect.stringMatching(/^● # \(topic\) work on topic/),
+          ...onlyMain,
+        ]);
       });
     });
 
-    it('shows everything with h, what is gone marked as such, and hides it again', async () => {
+    it('says so also once git knows that the remote branch is gone', async () => {
+      const clone = await createClone();
+      await deleteOnRemote();
+      await clone.git('fetch', '--quiet', '--prune');
+
+      const ui = await open(clone);
+
+      expect(names(ui)).toEqual(['    topic (remote gone)', '❯ * main']);
+    });
+
+    it('shows the remote branches that are out of sight in the graph with h', async () => {
       const clone = await createClone();
       await deleteOnRemote();
       const ui = await open(clone);
       await waitFor(() => {
-        expect(ui.screen()).toContain('2 hidden (h)');
+        expect(ui.screen()).toContain('1 hidden (h)');
       });
 
       await ui.press('h');
 
       await waitFor(() => {
         expect(ui.screen()).toContain('Branches (2) · all (h)');
-        expect(names(ui)).toEqual(['    topic (upstream gone)', '❯ * main']);
+        expect(names(ui)).toEqual(['    topic (remote gone)', '❯ * main']);
         expect(graph(ui)).toEqual([
           expect.stringMatching(/^● # \(topic, origin\/topic\) work on topic/),
           ...onlyMain,
@@ -360,48 +374,7 @@ describe('BranchesView', () => {
       await ui.press('h');
 
       await waitFor(() => {
-        expect(names(ui)).toEqual(['❯ * main']);
-        expect(ui.screen()).not.toContain('work on topic');
-      });
-    });
-
-    it('changes the list and the graph together, once the graph is drawn', async () => {
-      const clone = await createClone();
-      await deleteOnRemote();
-      // From here on git knows by itself that the upstream is gone.
-      await clone.git('fetch', '--quiet', '--prune');
-      const { getHistory } = await openRepository(clone.dir);
-      // The graph of all branches is held back until `release` is called.
-      let release: (() => void) | undefined;
-      const ui = await renderApp(clone, 'branches', {
-        overrides: {
-          getHistory: (options) =>
-            options?.branches
-              ? getHistory(options)
-              : new Promise((resolve) => {
-                  release = () => {
-                    resolve(getHistory(options));
-                  };
-                }),
-        },
-      });
-      await waitFor(() => {
-        expect(graph(ui)).toEqual(onlyMain);
-      });
-
-      await ui.press('h');
-      await waitFor(() => {
-        expect(release).toBeDefined();
-      });
-
-      // Neither an empty graph, nor branches that will move once it is in.
-      expect(names(ui)).toEqual(['❯ * main']);
-      expect(graph(ui)).toEqual(onlyMain);
-
-      release?.();
-
-      await waitFor(() => {
-        expect(names(ui)).toEqual(['    topic (upstream gone)', '❯ * main']);
+        expect(ui.screen()).toContain('1 hidden (h)');
         expect(graph(ui)).toEqual([
           expect.stringMatching(/^● # \(topic\) work on topic/),
           ...onlyMain,
@@ -409,17 +382,13 @@ describe('BranchesView', () => {
       });
     });
 
-    it('lets a branch that is gone be deleted once it is shown', async () => {
+    it('lets a branch whose remote branch is gone be deleted', async () => {
       const clone = await createClone();
       await deleteOnRemote();
       // From here on git knows by itself that the upstream is gone.
       await clone.git('fetch', '--quiet', '--prune');
       const ui = await open(clone);
-      expect(ui.screen()).toContain('Branches (1) · 1 hidden (h)');
-      await ui.press('h');
-      await waitFor(() => {
-        expect(ui.screen()).toContain('topic (upstream gone)');
-      });
+      expect(names(ui)).toEqual(['    topic (remote gone)', '❯ * main']);
 
       await ui.press(keys.up, 'D');
       await waitFor(() => {
@@ -436,7 +405,7 @@ describe('BranchesView', () => {
       );
     });
 
-    it('keeps the branch that is checked out, although it is gone', async () => {
+    it('says so also of the branch that is checked out', async () => {
       const clone = await createClone();
       await clone.git('switch', '--quiet', 'topic');
       await deleteOnRemote();
@@ -444,7 +413,7 @@ describe('BranchesView', () => {
       const ui = await open(clone);
 
       await waitFor(() => {
-        expect(names(ui)).toEqual(['❯ * topic (upstream gone)', '    main']);
+        expect(names(ui)).toEqual(['❯ * topic (remote gone)', '    main']);
       });
     });
 
@@ -466,12 +435,13 @@ describe('BranchesView', () => {
         expect(asked).toHaveLength(1);
       });
       await asked[0];
+      expect(names(ui)).toEqual(['    topic', '❯ * main']);
       await deleteOnRemote();
 
       await ui.press('r');
 
       await waitFor(() => {
-        expect(names(ui)).toEqual(['❯ * main']);
+        expect(names(ui)).toEqual(['    topic (remote gone)', '❯ * main']);
       });
       expect(asked).toHaveLength(2);
     });

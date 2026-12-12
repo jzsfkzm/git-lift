@@ -1,15 +1,15 @@
 import type { Branch } from '../git/branches.js';
 
-/** Local branches that are of interest whatever became of their upstream. */
-const TRUNKS = new Set(['main', 'master']);
-
 export type BranchVisibility = {
   /**
    * Whether the branch was deleted on its remote: the branch itself for a
    * remote one, the branch it tracks for a local one.
    */
   gone: boolean;
-  /** Whether the branches view leaves it out until asked for everything. */
+  /**
+   * Whether the branches view leaves it out until asked for everything.
+   * Never the case for a local branch.
+   */
   hidden: boolean;
 };
 
@@ -17,9 +17,9 @@ export type BranchVisibility = {
  * Decides what the branches view is about: the work of the person in front
  * of it, not every branch that anybody ever pushed.
  *
- * - A local branch is in, until the branch it tracks is deleted on the
- *   remote: then it is done with, usually merged. The branch that is checked
- *   out stays whatever happens, and so do `main` and `master`.
+ * - A local branch is always in. When the branch it tracks is deleted on the
+ *   remote it is done with, usually merged: that is `gone`, so that it can be
+ *   told and cleaned up, but never a reason to leave it out.
  * - A remote branch is in when a local branch tracks it, and when it is the
  *   default branch of its remote, which everything else forks from. Not when
  *   it is gone from the remote and only lingers here until it is pruned.
@@ -50,8 +50,7 @@ export function judgeBranches(
         // only the remote does.
         branch.upstreamGone ||
         (branch.upstream !== undefined && staleBranches.has(branch.upstream));
-      const kept = branch.current || TRUNKS.has(branch.name);
-      return [branch.ref, { gone, hidden: gone && !kept }];
+      return [branch.ref, { gone, hidden: false }];
     }),
   );
 }

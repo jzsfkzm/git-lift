@@ -67,7 +67,7 @@ describe('judgeBranches', () => {
     ).toMatchObject({ 'origin/develop': 'in' });
   });
 
-  it('hides a branch that was deleted on the remote, on both sides', () => {
+  it('hides a remote branch that was deleted on the remote, not the local one', () => {
     expect(
       judge(
         [local('main'), local('merged'), remote('main'), remote('merged')],
@@ -75,39 +75,30 @@ describe('judgeBranches', () => {
       ),
     ).toEqual({
       main: 'in',
-      merged: 'hidden, gone',
+      merged: 'in, gone',
       'origin/main': 'in',
       'origin/merged': 'hidden, gone',
     });
   });
 
-  it('hides a local branch once git knows that its upstream is gone', () => {
+  it('keeps a local branch whose upstream git knows to be gone', () => {
     // After a prune there is no remote branch left to compare with.
     expect(
       judge([local('main'), local('merged', { upstreamGone: true })]),
-    ).toEqual({ main: 'in', merged: 'hidden, gone' });
+    ).toEqual({ main: 'in', merged: 'in, gone' });
   });
 
-  it('never hides the branch that is checked out', () => {
-    expect(
-      judge(
-        [local('merged', { current: true }), remote('merged')],
-        ['refs/remotes/origin/merged'],
-      ),
-    ).toEqual({ merged: 'in, gone', 'origin/merged': 'hidden, gone' });
-  });
-
-  it('never hides main or master', () => {
+  it('keeps every local branch, whatever it is', () => {
     expect(
       judge([
         local('main', { upstreamGone: true }),
-        local('master', { upstreamGone: true }),
+        local('merged', { current: true, upstreamGone: true }),
         local('mainline', { upstreamGone: true }),
       ]),
     ).toEqual({
       main: 'in, gone',
-      master: 'in, gone',
-      mainline: 'hidden, gone',
+      merged: 'in, gone',
+      mainline: 'in, gone',
     });
   });
 
