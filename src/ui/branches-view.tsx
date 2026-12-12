@@ -1,8 +1,9 @@
 import { Box, Text, useInput } from 'ink';
 import { useCallback, useMemo, useState } from 'react';
-import type { Branch } from '../git/branches.js';
+import type { Branch, Distance } from '../git/branches.js';
 import type { HistoryRow } from '../git/history.js';
 import { orderBranches } from './branch-order.js';
+import { baseBranchOf, describeDistance, formatDistance } from './distance.js';
 import { judgeBranches, type BranchVisibility } from './branch-visibility.js';
 import { collapseGraph } from './graph-collapse.js';
 import { GraphLine } from './graph.js';
@@ -20,6 +21,9 @@ export const BRANCHES_HINTS =
 
 /** Commits the graph goes back. Older ones only matter in ancient branches. */
 const GRAPH_LIMIT = 500;
+
+/** The least of a name that is worth showing next to the distance. */
+const MIN_NAME = 6;
 
 const NO_ROWS: readonly HistoryRow[] = [];
 
@@ -144,7 +148,23 @@ export function BranchesView({
     [all],
   );
 
+  // How far each branch is from the base: it is of no use for the list, and
+  // an older git cannot tell, so it comes in on its own and may not come.
+  const base = useMemo(() => baseBranchOf(all ?? []), [all]);
+  const baseRef = base?.ref;
+  const loadDistances = useMemo(
+    () => (baseRef ? () => repository.getDistances(baseRef) : undefined),
+    [repository, baseRef],
+  );
+  const distances = useLoader(loadDistances, revision, {
+    keepPrevious: true,
+  }).value;
+  const distance =
+    branch && branch.ref !== baseRef ? distances?.get(branch.ref) : undefined;
+
   const columns = splitColumns(width);
+  // Room for a row of the list: not the border, the padding and the cursor.
+  const rowWidth = columns.left - 4 - 2;
   const listHeight = Math.max(0, height - PANE_CHROME_ROWS);
   // Row of the commit the selected branch points at, or -1 when the graph
   // does not go back that far.
@@ -275,7 +295,14 @@ export function BranchesView({
             showCursor={isActive}
             getKey={(item) => item.ref}
             renderItem={(item) => (
-              <BranchLabel branch={item} verdict={verdicts.get(item.ref)} />
+              <BranchLabel
+                branch={item}
+                verdict={verdicts.get(item.ref)}
+                distance={
+                  item.ref === baseRef ? undefined : distances?.get(item.ref)
+                }
+                width={rowWidth}
+              />
             )}
             emptyText={isSettled ? 'No branches yet' : 'Loading…'}
           />
@@ -287,6 +314,7 @@ export function BranchesView({
           tipRow,
           graph.value !== undefined,
           isCollapsed,
+          distance && base && describeDistance(distance, base.name),
         )}
         width={columns.right}
         height={height}
@@ -330,9 +358,15 @@ function indexOfCursor(
 function BranchLabel({
   branch,
   verdict,
+  distance,
+  width,
 }: {
   branch: Branch;
   verdict: BranchVisibility | undefined;
+  /** How far the branch is from the base, when it is known. */
+  distance: Distance | undefined;
+  /** Room for the row: the distance goes to its right end. */
+  width: number;
 }) {
   // Same colors as `git branch --all`.
   const color = branch.current
@@ -341,18 +375,43 @@ function BranchLabel({
       ? 'red'
       : undefined;
 
+  const mark = branch.current ? '* ' : '  ';
+  const upstream = [
+    ...(branch.ahead > 0 ? [` ↑${branch.ahead}`] : []),
+    ...(branch.behind > 0 ? [` ↓${branch.behind}`] : []),
+  ];
+  const gone = verdict?.gone
+    ? branch.kind === 'local'
+      ? ' (upstream gone)'
+      : ' (gone)'
+    : '';
+  const aside = distance ? formatDistance(distance) : '';
+
+  // Whatever is there is a row of text and cannot be cut at the end of the
+  // name, so the name is cut to make room for the rest.
+  const rest = upstream.join('').length + gone.length;
+  const room = width - mark.length - rest - (aside ? aside.length + 2 : 0);
+  const showsAside = aside !== '' && room >= MIN_NAME;
+  const name =
+    branch.name.length > room && showsAside
+      ? `${branch.name.slice(0, room - 1)}…`
+      : branch.name;
+  const gap = width - (mark + name).length - rest - aside.length;
+
   return (
     <>
       {/* Dimmed: only on screen because everything was asked for. */}
       <Text color={color} dimColor={verdict?.hidden}>
-        {branch.current ? '* ' : '  '}
-        {branch.name}
+        {mark}
+        {name}
       </Text>
       {branch.ahead > 0 && <Text color="green">{` ↑${branch.ahead}`}</Text>}
       {branch.behind > 0 && <Text color="red">{` ↓${branch.behind}`}</Text>}
-      {verdict?.gone && (
-        <Text dimColor>
-          {branch.kind === 'local' ? ' (upstream gone)' : ' (gone)'}
+      {gone && <Text dimColor>{gone}</Text>}
+      {showsAside && (
+        <Text dimColor={aside === '='}>
+          {' '.repeat(Math.max(2, gap))}
+          {aside}
         </Text>
       )}
     </>
@@ -364,6 +423,8 @@ function graphTitle(
   tipRow: number,
   isLoaded: boolean,
   isCollapsed: boolean,
+  /** How far the branch is from the base, in words. */
+  distance: string | undefined,
 ): string {
   // The key is named here, as for `h` in the list.
   const mode = isCollapsed ? 'collapsed (c)' : 'all commits (c)';
@@ -373,7 +434,7 @@ function graphTitle(
 
   return tipRow === -1
     ? `Graph · ${branch.name} is older than the last ${GRAPH_LIMIT} commits`
-    : `Graph · ${branch.name} · ${mode}`;
+    : `Graph · ${[branch.name, distance, mode].filter(Boolean).join(' · ')}`;
 }
 
 function listTitle(shown: number, hidden: number, showAll: boolean): string {

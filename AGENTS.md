@@ -38,6 +38,12 @@ fork (`graph-trim.ts`): below that there is only history they all share. The
 commits of the checked-out branch, the work done on it since it forked
 (`own-commits.ts`), are all listed. `c` shows every commit, all the way down.
 
+Each branch says at the end of its row how far it is from the default branch of
+the remote (`↑5 ↓3`: five commits it has, three it lacks; `=` for a branch that
+is level), and the title of the graph says it in words for the selected one
+(`distance.ts`). Without a remote the base is `main` or `master`. The numbers
+come in on their own, and are left out where git cannot count them.
+
 To know what is gone the app asks the remotes when it starts and on `r`
 (`git ls-remote`: nothing is fetched or pruned). Until they answer, and when
 they cannot be asked, the view goes by what git knows.
@@ -101,6 +107,8 @@ src/
                        Reduce the graph to the commits that give it its shape,
                        and cut it off below the oldest fork
     own-commits.ts     The commits that belong to one branch and to no other
+    distance.ts        The branch the others are measured against, and how a
+                       distance from it is written
     ancestry.ts        Which commits of the graph lead up to which
     branch-visibility.ts, branch-order.ts
                        Which branches the branches view lists, and in what order
