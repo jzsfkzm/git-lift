@@ -28,7 +28,8 @@ that anybody ever pushed (`branch-visibility.ts`):
   tracked it. The checked-out branch, `main` and `master` always stay.
 
 `h` shows everything, with what is gone marked as such. The graph draws the
-branches of the list, and the list is in the order of the graph.
+branches of the list. The list has the local branches first and the remote
+ones after them, each in the order of the graph.
 
 To know what is gone the app asks the remotes when it starts and on `r`
 (`git ls-remote`: nothing is fetched or pruned). Until they answer, and when
