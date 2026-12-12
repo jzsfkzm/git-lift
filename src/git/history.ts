@@ -4,6 +4,8 @@ import type { Git } from './run-git.js';
 export type Commit = {
   /** Full commit hash. */
   oid: string;
+  /** Full hashes of the parents: none for a root commit, two or more for a merge. */
+  parents: string[];
   /** Abbreviated commit hash, for display. */
   hash: string;
   /**
@@ -46,7 +48,7 @@ export type HistoryOperations = {
   }) => Promise<HistoryRow[]>;
 };
 
-const FIELDS = ['%H', '%h', '%D', '%an', '%ct', '%s'];
+const FIELDS = ['%H', '%P', '%h', '%D', '%an', '%ct', '%s'];
 
 /** A NUL before every field: whatever precedes the first one is the graph. */
 const FORMAT = FIELDS.map((field) => `%x00${field}`).join('');
@@ -118,6 +120,7 @@ export function parseHistory(output: string): HistoryRow[] {
 
     const [
       oid = '',
+      parents = '',
       hash = '',
       refs = '',
       author = '',
@@ -128,6 +131,7 @@ export function parseHistory(output: string): HistoryRow[] {
       graph: graph.trimEnd(),
       commit: {
         oid,
+        parents: parents ? parents.split(' ') : [],
         hash,
         refs: refs ? refs.split(', ') : [],
         author,

@@ -24,7 +24,15 @@ describe('orderBranches', () => {
   });
   const commit = (oid: string, ...refs: string[]): HistoryRow => ({
     graph: '*',
-    commit: { oid, hash: oid, refs, subject: '', author: '', committedAt: 0 },
+    commit: {
+      oid,
+      parents: [],
+      hash: oid,
+      refs,
+      subject: '',
+      author: '',
+      committedAt: 0,
+    },
   });
   const lines: HistoryRow = { graph: '|/', commit: undefined };
 

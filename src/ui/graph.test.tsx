@@ -52,6 +52,7 @@ describe('GraphLine', () => {
     graph,
     commit: refs && {
       oid: 'a1b2c3d4e5f6',
+      parents: [],
       hash: 'a1b2c3d',
       refs,
       subject: 'add login',

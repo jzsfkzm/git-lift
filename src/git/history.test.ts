@@ -10,9 +10,9 @@ import { openRepository } from './repository.js';
 describe('parseHistory', () => {
   it('separates the graph from the commit on each row', () => {
     const output = [
-      '*   \0aaaaaaaaaa\0aaaaaaa\0HEAD -> main, tag: v1.0\0Ann\x00100\0Merge it',
+      '*   \0aaaaaaaaaa\0bbbbbbbbbb cccccccccc\0aaaaaaa\0HEAD -> main, tag: v1.0\0Ann\x00100\0Merge it',
       '|\\  ',
-      '| * \0bbbbbbbbbb\0bbbbbbb\0\0Bob\x0090\0a subject, with: punctuation',
+      '| * \0bbbbbbbbbb\0\0bbbbbbb\0\0Bob\x0090\0a subject, with: punctuation',
       '|/  ',
       '',
     ].join('\n');
@@ -22,6 +22,7 @@ describe('parseHistory', () => {
         graph: '*',
         commit: {
           oid: 'aaaaaaaaaa',
+          parents: ['bbbbbbbbbb', 'cccccccccc'],
           hash: 'aaaaaaa',
           refs: ['HEAD -> main', 'tag: v1.0'],
           author: 'Ann',
@@ -34,6 +35,7 @@ describe('parseHistory', () => {
         graph: '| *',
         commit: {
           oid: 'bbbbbbbbbb',
+          parents: [],
           hash: 'bbbbbbb',
           refs: [],
           author: 'Bob',
@@ -89,6 +91,10 @@ describe('getHistory', () => {
         author: 'Test Author',
       },
     });
+    expect(topic[0]?.commit?.parents).toEqual([
+      (await repo.git('rev-parse', 'main')).trim(),
+    ]);
+    expect(topic[1]?.commit?.parents).toEqual([]);
     expect(main[0]?.commit?.refs).toEqual(['HEAD -> main']);
   });
 
