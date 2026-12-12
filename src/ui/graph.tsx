@@ -1,6 +1,6 @@
 import { Text } from 'ink';
-import type { HistoryRow } from '../git/history.js';
 import { formatAge } from './format-age.js';
+import type { GraphRow } from './graph-collapse.js';
 
 /** A branch or tag that points at a commit. */
 export type RefLabel = {
@@ -58,6 +58,8 @@ const GLYPHS: Record<string, string> = {
   '\\': '╲',
   '-': '─',
   '.': '╮',
+  // A run of commits that is left out: see `collapseGraph`.
+  ':': '┆',
 };
 
 /** Each line of development keeps to a column, and each column to a color. */
@@ -83,7 +85,7 @@ function describeRef(label: RefLabel): string {
 }
 
 export type GraphLineProps = {
-  row: HistoryRow;
+  row: GraphRow;
   /** Names of the remote branches, to tell them from local ones. */
   remoteBranches: ReadonlySet<string>;
   /** The branch to make stand out where it points. */
@@ -100,7 +102,7 @@ export function GraphLine({
   remoteBranches,
   highlighted,
 }: GraphLineProps) {
-  const { graph, commit } = row;
+  const { graph, commit, collapsed } = row;
   const isHighlighted = commit !== undefined && commit.oid === highlighted?.oid;
   const labels = commit ? parseRefs(commit.refs, remoteBranches) : [];
 
@@ -117,6 +119,9 @@ export function GraphLine({
             {GLYPHS[character] ?? character}
           </Text>
         ),
+      )}
+      {collapsed !== undefined && (
+        <Text dimColor>{` ${collapsed} commits`}</Text>
       )}
       {commit && (
         <>

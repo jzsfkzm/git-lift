@@ -4,6 +4,7 @@ import { cleanup } from 'ink-testing-library';
 import type { HistoryRow } from '../git/history.js';
 import { renderUi } from '../test/render-ui.js';
 import { GraphLine, parseRefs } from './graph.js';
+import type { GraphRow } from './graph-collapse.js';
 
 afterEach(cleanup);
 
@@ -61,7 +62,7 @@ describe('GraphLine', () => {
     },
   });
 
-  const line = (historyRow: HistoryRow, width = 80) =>
+  const line = (historyRow: GraphRow, width = 80) =>
     renderUi(
       <Box width={width}>
         <GraphLine row={historyRow} remoteBranches={new Set(['origin/main'])} />
@@ -84,6 +85,12 @@ describe('GraphLine', () => {
     expect(line(row('| |\\ \\'))).toBe('│ │╲ ╲');
     expect(line(row('|/ /'))).toBe('│╱ ╱');
     expect(line(row('*-.', []))).toMatch(/^●─╮ a1b2c3d/);
+  });
+
+  it('says how many commits a collapsed row stands for', () => {
+    expect(line({ graph: ': |', commit: undefined, collapsed: 42 })).toBe(
+      '┆ │ 42 commits',
+    );
   });
 
   it('cuts a row that is too long instead of wrapping it', () => {
