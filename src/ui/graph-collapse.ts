@@ -20,13 +20,18 @@ const STRAIGHT = /^[* |]*$/;
  * - the commits that a branch or HEAD points at: where each line ends,
  * - the commits that fork (several commits build on them) or merge, and the
  *   first and the last commit of a history,
- * - the rows that only connect lines, as git drew them.
+ * - the rows that only connect lines, as git drew them,
+ *
+ * - the commits in `keep`, which are listed whatever they are.
  *
  * A run of commits between those, in one line, becomes a single row that says
  * how many there are. Tags alone are no reason to keep a commit: a repository
  * can have more of them than there is room for.
  */
-export function collapseGraph(rows: readonly HistoryRow[]): GraphRow[] {
+export function collapseGraph(
+  rows: readonly HistoryRow[],
+  keep: ReadonlySet<string> = new Set(),
+): GraphRow[] {
   const children = new Map<string, number>();
   for (const { commit } of rows) {
     for (const parent of commit?.parents ?? []) {
@@ -37,6 +42,7 @@ export function collapseGraph(rows: readonly HistoryRow[]): GraphRow[] {
   const isPlain = ({ graph, commit }: HistoryRow) =>
     commit !== undefined &&
     STRAIGHT.test(graph) &&
+    !keep.has(commit.oid) &&
     commit.parents.length === 1 &&
     children.get(commit.oid) === 1 &&
     !commit.refs.some(isBranchRef);

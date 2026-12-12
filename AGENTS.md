@@ -34,8 +34,9 @@ ones after them, each in the order of the graph.
 The graph shows only the commits that give it its shape (`graph-collapse.ts`):
 where a branch or HEAD points, where lines fork or merge. A run of commits in
 between is one row that counts them. It ends where the oldest of the branches
-fork (`graph-trim.ts`): below that there is only history they all share. `c`
-shows every commit, all the way down.
+fork (`graph-trim.ts`): below that there is only history they all share. The
+commits of the checked-out branch, the work done on it since it forked
+(`own-commits.ts`), are all listed. `c` shows every commit, all the way down.
 
 To know what is gone the app asks the remotes when it starts and on `r`
 (`git ls-remote`: nothing is fetched or pruned). Until they answer, and when
@@ -99,6 +100,7 @@ src/
     graph-collapse.ts, graph-trim.ts
                        Reduce the graph to the commits that give it its shape,
                        and cut it off below the oldest fork
+    own-commits.ts     The commits that belong to one branch and to no other
     ancestry.ts        Which commits of the graph lead up to which
     branch-visibility.ts, branch-order.ts
                        Which branches the branches view lists, and in what order

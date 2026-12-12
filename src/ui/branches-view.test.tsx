@@ -482,52 +482,61 @@ describe('BranchesView', () => {
       });
     });
 
-    it('leaves out the commits between the ones that give it its shape', async () => {
+    /**
+     * `main` with 40 commits, and `base` on the first of them. `other` is
+     * checked out, one commit on top of `main`.
+     */
+    async function createLongHistory() {
       repo = await createTempRepo();
       addCommits(1, 40);
+      await repo.git('branch', 'base', 'main~39');
+      await repo.git('switch', '--quiet', '--create', 'other');
+      await repo.write('other.txt', '');
+      await repo.commitAll('work on other');
+    }
+
+    it('leaves out the commits between the ones that give it its shape', async () => {
+      await createLongHistory();
       const ui = await open();
 
       await waitFor(() => {
-        expect(ui.screen()).toContain('Graph · main · collapsed (c)');
+        expect(ui.screen()).toContain('Graph · other · collapsed (c)');
         expect(graph(ui)).toEqual([
-          expect.stringMatching(/^● # \(\* main\) commit 40 ·/),
+          expect.stringMatching(/^● # \(\* other\) work on other ·/),
+          expect.stringMatching(/^● # \(main\) commit 40 ·/),
           '┆ 38 commits',
-          expect.stringMatching(/^● # commit 1 ·/),
+          expect.stringMatching(/^● # \(base\) commit 1 ·/),
         ]);
       });
     });
 
-    it('ends the graph where the oldest branches fork', async () => {
+    it('lists every commit of the branch that is checked out', async () => {
       repo = await createTempRepo();
-      for (const name of ['older', 'old', 'fork']) {
-        await repo.write(`${name}.txt`, '');
-        await repo.commitAll(`${name} history`);
+      await repo.write('file.txt', '');
+      await repo.commitAll('first commit');
+      for (const branch of ['topic', 'work']) {
+        await repo.git('switch', '--quiet', '--create', branch, 'main');
+        for (const step of [1, 2, 3, 4]) {
+          await repo.write(`${branch}${step}.txt`, '');
+          await repo.commitAll(`${branch} ${step}`);
+        }
       }
-      await repo.git('switch', '--quiet', '--create', 'topic');
-      await repo.write('topic.txt', '');
-      await repo.commitAll('work on topic');
-      await repo.git('switch', '--quiet', 'main');
-      await repo.write('main.txt', '');
-      await repo.commitAll('work on main');
+      // `work` is checked out: its commits are listed, those of `topic` not.
       const ui = await open();
 
       await waitFor(() => {
-        const rows = ui.pane('Graph · main');
-        expect(rows).toHaveLength(4);
-        expect(rows.at(-1)).toContain('fork history');
-      });
-      expect(ui.screen()).not.toContain('old history');
-
-      await ui.press('c');
-
-      await waitFor(() => {
-        expect(ui.screen()).toContain('older history');
+        const rows = ui.pane('Graph · work').join('\n');
+        for (const step of [1, 2, 3, 4]) {
+          expect(rows).toContain(`work ${step}`);
+        }
+        expect(rows).toContain('topic 4');
+        expect(rows).toContain('3 commits');
+        expect(rows).not.toContain('topic 2');
       });
     });
 
     it('shows every commit on c, and collapses them again on the next', async () => {
-      repo = await createTempRepo();
-      addCommits(1, 40);
+      await createLongHistory();
       const ui = await open();
       await waitFor(() => {
         expect(ui.screen()).toContain('38 commits');
@@ -536,9 +545,9 @@ describe('BranchesView', () => {
       await ui.press('c');
 
       await waitFor(() => {
-        expect(ui.screen()).toContain('Graph · main · all commits (c)');
+        expect(ui.screen()).toContain('Graph · other · all commits (c)');
         expect(ui.screen()).not.toContain('38 commits');
-        expect(graph(ui)[1]).toContain('commit 39');
+        expect(graph(ui)[2]).toContain('commit 39');
       });
 
       await ui.press('c');

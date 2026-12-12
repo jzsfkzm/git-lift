@@ -7,6 +7,7 @@ import { judgeBranches, type BranchVisibility } from './branch-visibility.js';
 import { collapseGraph } from './graph-collapse.js';
 import { GraphLine } from './graph.js';
 import { trimGraph } from './graph-trim.js';
+import { ownCommits } from './own-commits.js';
 import { moveSelection, scrollAmount } from './navigation.js';
 import { Pane, PANE_CHROME_ROWS } from './pane.js';
 import { SelectList } from './select-list.js';
@@ -34,7 +35,8 @@ const NO_ROWS: readonly HistoryRow[] = [];
  *
  * The graph is reduced to the commits that give it its shape
  * (`collapseGraph`) and ends where the oldest branches fork (`trimGraph`),
- * which is what makes the branches easy to tell apart. `c` shows every commit.
+ * which is what makes the branches easy to tell apart. The commits of the
+ * branch that is checked out stay in it. `c` shows every commit.
  */
 export function BranchesView({
   repository,
@@ -100,9 +102,18 @@ export function BranchesView({
     () => visible.map((candidate) => candidate.oid),
     [visible],
   );
+  // The work on the branch that is checked out is shown in full, the rest
+  // only as far as it gives the graph its shape.
+  const checkedOut = visible.find((candidate) => candidate.current);
   const rows = useMemo(
-    () => (isCollapsed ? collapseGraph(trimGraph(history, tips)) : history),
-    [history, tips, isCollapsed],
+    () =>
+      isCollapsed
+        ? collapseGraph(
+            trimGraph(history, tips),
+            checkedOut && ownCommits(history, checkedOut.oid, tips),
+          )
+        : history,
+    [history, tips, checkedOut, isCollapsed],
   );
 
   // The list goes by the graph, so the two change together. Until the graph

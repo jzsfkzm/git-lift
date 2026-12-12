@@ -26,8 +26,8 @@ describe('collapseGraph', () => {
   });
 
   /** Each row as the graph, and the commit or the count it stands for. */
-  const shape = (rows: readonly HistoryRow[]) =>
-    collapseGraph(rows).map((row) => [
+  const shape = (rows: readonly HistoryRow[], keep?: ReadonlySet<string>) =>
+    collapseGraph(rows, keep).map((row) => [
       row.graph,
       'collapsed' in row ? row.collapsed : row.commit?.oid,
     ]);
@@ -168,6 +168,29 @@ describe('collapseGraph', () => {
         commit('*', 'root', []),
       ]).map(([graph]) => graph),
     ).toEqual(['*', ':', '|\\', ':', '*']);
+  });
+
+  it('keeps the commits it is told to, wherever they are', () => {
+    expect(
+      shape(
+        [
+          commit('*', 'tip', ['a'], 'main'),
+          commit('*', 'a', ['b']),
+          commit('*', 'b', ['c']),
+          commit('*', 'c', ['d']),
+          commit('*', 'd', ['e']),
+          commit('*', 'e', ['root']),
+          commit('*', 'root', []),
+        ],
+        new Set(['a', 'b']),
+      ),
+    ).toEqual([
+      ['*', 'tip'],
+      ['*', 'a'],
+      ['*', 'b'],
+      [':', 3],
+      ['*', 'root'],
+    ]);
   });
 
   it('leaves its input as it was', () => {
