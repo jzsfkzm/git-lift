@@ -15,6 +15,10 @@ export type RefLabel = {
  * Reads the refs git decorates a commit with: `HEAD -> main`, `origin/main`,
  * `tag: v1.0`, or a bare `HEAD` when it is detached. Git does not say which
  * names are remote branches, so those are passed in.
+ *
+ * The labels come in the order of `LABEL_ORDER`, the local branches first and
+ * the remote ones after them, where git has its own. Within a kind it is
+ * git's.
  */
 export function parseRefs(
   refs: readonly string[],
@@ -47,8 +51,17 @@ export function parseRefs(
     }
   }
 
-  return labels;
+  return labels.sort(
+    (a, b) => LABEL_ORDER.indexOf(a.kind) - LABEL_ORDER.indexOf(b.kind),
+  );
 }
+
+const LABEL_ORDER: readonly RefLabel['kind'][] = [
+  'head',
+  'local',
+  'remote',
+  'tag',
+];
 
 /** Git draws the graph in ASCII. These join up into lines. */
 const GLYPHS: Record<string, string> = {

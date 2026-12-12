@@ -19,6 +19,15 @@ describe('parseRefs', () => {
     ]);
   });
 
+  it('puts the local branches first, then the remote ones, then the tags', () => {
+    expect(
+      parseRefs(
+        ['origin/topic', 'tag: v1.0', 'origin/main', 'topic', 'main'],
+        remotes,
+      ).map((label) => label.name),
+    ).toEqual(['topic', 'main', 'origin/topic', 'origin/main', 'v1.0']);
+  });
+
   it('marks the branch that HEAD is on', () => {
     expect(parseRefs(['HEAD -> main', 'origin/main'], remotes)).toEqual([
       { name: 'main', kind: 'local', current: true },
@@ -77,7 +86,7 @@ describe('GraphLine', () => {
     expect(
       line(row('*', ['HEAD -> main', 'origin/main', 'tag: v1.0', 'topic'])),
     ).toBe(
-      '● a1b2c3d (* main, origin/main, tag: v1.0, topic) add login · Ann, 3h',
+      '● a1b2c3d (* main, topic, origin/main, tag: v1.0) add login · Ann, 3h',
     );
   });
 

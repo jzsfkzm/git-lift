@@ -263,7 +263,7 @@ describe('BranchesView', () => {
           '    origin/main',
         ]);
         expect(graph(ui)).toEqual([
-          expect.stringMatching(/^● # \(origin\/topic, topic\) work on topic/),
+          expect.stringMatching(/^● # \(topic, origin\/topic\) work on topic/),
           ...onlyMain,
         ]);
       });
@@ -476,7 +476,7 @@ describe('BranchesView', () => {
           // `origin/topic` is there as well, but no local branch tracks it.
           expect.stringMatching(/^● # \(HEAD\) work on topic/),
           expect.stringMatching(
-            /^● # \(tag: v1\.0, origin\/main, main\) first commit/,
+            /^● # \(main, origin\/main, tag: v1\.0\) first commit/,
           ),
         ]);
       });
