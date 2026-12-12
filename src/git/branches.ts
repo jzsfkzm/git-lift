@@ -29,10 +29,23 @@ export type Branch = {
   committedAt: number;
 };
 
+/** How far a branch is from another one. */
+export type Distance = {
+  /** Commits the branch has that the other lacks. */
+  ahead: number;
+  /** Commits the other has that the branch lacks. */
+  behind: number;
+};
+
 /** Operations on branches. */
 export type BranchOperations = {
   /** Lists local branches, then remote ones, each sorted by name. */
   getBranches: () => Promise<Branch[]>;
+  /**
+   * How far every branch is from `base`, a full ref: by the full ref of the
+   * branch. Needs a git that can count that (2.41), and fails on an older one.
+   */
+  getDistances: (base: string) => Promise<Map<string, Distance>>;
   /**
    * Switches to a local branch. For a remote branch, creates the local
    * branch that tracks it and switches to that.
@@ -75,6 +88,16 @@ export function createBranchOperations(git: Git): BranchOperations {
         'refs/remotes',
       );
       return parseBranches(output);
+    },
+
+    async getDistances(base) {
+      const output = await git(
+        'for-each-ref',
+        `--format=%(refname)%00%(ahead-behind:${base})`,
+        'refs/heads',
+        'refs/remotes',
+      );
+      return parseDistances(output);
     },
 
     async checkout(branch) {
@@ -163,6 +186,23 @@ export function parseBranches(output: string): Branch[] {
       ];
     },
   );
+}
+
+/** Parses the output of `git for-each-ref` with `%(ahead-behind:...)`. */
+export function parseDistances(output: string): Map<string, Distance> {
+  const distances = new Map<string, Distance>();
+
+  for (const line of output.split('\n').filter(Boolean)) {
+    const [ref = '', counts = ''] = line.split('\0');
+    const [ahead, behind] = counts.split(' ').map(Number);
+    if (!ref || ahead === undefined || behind === undefined) {
+      throw new Error(`Unexpected branch record: ${JSON.stringify(line)}`);
+    }
+
+    distances.set(ref, { ahead, behind });
+  }
+
+  return distances;
 }
 
 /** Reads a count out of e.g. `ahead 2, behind 1`; 0 when it is not there. */

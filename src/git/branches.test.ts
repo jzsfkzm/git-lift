@@ -241,6 +241,59 @@ describe('branch operations', () => {
     });
   });
 
+  describe('getDistances', () => {
+    it('counts the commits each branch has and lacks against the base', async () => {
+      await repo.write('file.txt', 'one\n');
+      await repo.commitAll('first commit');
+      await repo.git('branch', 'level');
+      await repo.git('switch', '--quiet', '--create', 'topic');
+      for (const name of ['one', 'two']) {
+        await repo.write(`${name}.txt`, '');
+        await repo.commitAll(`topic ${name}`);
+      }
+      await repo.git('switch', '--quiet', 'main');
+      await repo.write('main.txt', '');
+      await repo.commitAll('work on main');
+      const repository = await openRepository(repo.dir);
+
+      const distances = await repository.getDistances('refs/heads/main');
+
+      expect(Object.fromEntries(distances)).toEqual({
+        'refs/heads/main': { ahead: 0, behind: 0 },
+        'refs/heads/level': { ahead: 0, behind: 1 },
+        'refs/heads/topic': { ahead: 2, behind: 1 },
+      });
+    });
+
+    it('counts remote branches too', async () => {
+      await repo.write('file.txt', 'one\n');
+      await repo.commitAll('first commit');
+      const clone = await cloneTempRepo(repo);
+      others.push(clone);
+      await repo.write('file.txt', 'theirs\n');
+      await repo.commitAll('change on the remote');
+      await clone.git('fetch', '--quiet');
+      const repository = await openRepository(clone.dir);
+
+      const distances = await repository.getDistances('refs/heads/main');
+
+      expect(distances.get('refs/remotes/origin/main')).toEqual({
+        ahead: 1,
+        behind: 0,
+      });
+    });
+
+    it('rejects a base that is not there', async () => {
+      await repo.write('file.txt', 'one\n');
+      await repo.commitAll('first commit');
+      const repository = await openRepository(repo.dir);
+
+      await expect(
+        repository.getDistances('refs/heads/nope'),
+      ).rejects.toThrow();
+    });
+  });
+
   describe('checkout', () => {
     it('switches to a local branch', async () => {
       await repo.write('file.txt', '');
