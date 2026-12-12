@@ -2,7 +2,7 @@ import { Box, Text, useInput } from 'ink';
 import { useCallback, useMemo, useState } from 'react';
 import type { Branch } from '../git/branches.js';
 import type { HistoryRow } from '../git/history.js';
-import { orderByGraph } from './branch-order.js';
+import { orderBranches } from './branch-order.js';
 import { judgeBranches, type BranchVisibility } from './branch-visibility.js';
 import { GraphLine } from './graph.js';
 import { moveSelection, scrollAmount } from './navigation.js';
@@ -26,8 +26,9 @@ const NO_ROWS: readonly HistoryRow[] = [];
  * The selected branch stands out in it and is scrolled into view.
  *
  * Both panes are about the branches that `judgeBranches` lets in, which in a
- * shared repository are few among many. `h` shows all of them. The list is
- * in the order of the graph, so going down the one goes down the other.
+ * shared repository are few among many. `h` shows all of them. The list
+ * has the local branches and then the remote ones, both in the order of the
+ * graph, so going down either goes down the graph.
  */
 export function BranchesView({
   repository,
@@ -92,7 +93,7 @@ export function BranchesView({
   // first and moving them into place afterwards would be restless.
   const isSettled =
     all !== undefined && !branches.isLoading && !graph.isLoading;
-  const ordered = useMemo(() => orderByGraph(visible, rows), [visible, rows]);
+  const ordered = useMemo(() => orderBranches(visible, rows), [visible, rows]);
   const [settled, setSettled] = useState<readonly Branch[]>([]);
   if (isSettled && settled !== ordered) {
     setSettled(ordered);

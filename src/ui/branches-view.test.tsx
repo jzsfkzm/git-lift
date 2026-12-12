@@ -23,6 +23,7 @@ describe('BranchesView', () => {
   /**
    * `main` with one commit, and `topic` with one more on top of it. `main` is
    * checked out. The list has `topic` above `main`, as the graph does.
+   * Remote branches come after the local ones.
    */
   async function createBranches() {
     repo = await createTempRepo();
@@ -125,11 +126,10 @@ describe('BranchesView', () => {
 
       const ui = await open(clone);
 
-      // With how far the two are apart. Neither commit is older than the
-      // other, so which of them the graph has first is up to git.
-      expect(ui.pane('Branches').sort()).toEqual([
-        '    origin/main',
+      // After them, and with how far the two are apart.
+      expect(ui.pane('Branches')).toEqual([
         '❯ * main ↑1 ↓1',
+        '    origin/main',
       ]);
       await waitFor(() => {
         expect(ui.screen()).toContain('on main ↑1 ↓1');
@@ -257,9 +257,9 @@ describe('BranchesView', () => {
       await waitFor(() => {
         expect(ui.screen()).toContain('Branches (4) · all (h)');
         expect(ui.pane('Branches')).toEqual([
-          '    origin/topic (gone)',
           '    topic (upstream gone)',
           '❯ * main',
+          '    origin/topic (gone)',
           '    origin/main',
         ]);
         expect(graph(ui)).toEqual([
@@ -312,8 +312,8 @@ describe('BranchesView', () => {
 
       await waitFor(() => {
         expect(ui.pane('Branches')).toEqual([
-          '    origin/topic',
           '❯ * main',
+          '    origin/topic',
           '    origin/main',
         ]);
         expect(graph(ui)).toEqual([
@@ -360,8 +360,8 @@ describe('BranchesView', () => {
       await waitFor(() => {
         expect(ui.pane('Branches')).toEqual([
           '❯ * topic (upstream gone)',
-          '    origin/main',
           '    main',
+          '    origin/main',
         ]);
       });
     });
@@ -407,9 +407,9 @@ describe('BranchesView', () => {
         );
       });
       expect(ui.pane('Branches')).toEqual([
-        '    origin/topic',
         '    topic',
         '❯ * main',
+        '    origin/topic',
         '    origin/main',
       ]);
     });
@@ -587,13 +587,13 @@ describe('BranchesView', () => {
         expect(ui.screen()).toContain('origin/topic');
       });
 
-      await ui.press(keys.up, keys.enter);
+      await ui.press(keys.down, keys.enter);
 
       const withTopic = [
         '❯ * topic',
+        '    main',
         '    origin/topic',
         '    origin/main',
-        '    main',
       ];
       await waitFor(() => {
         expect(ui.pane('Branches')).toEqual(withTopic);
