@@ -444,6 +444,8 @@ describe('BranchesView', () => {
       await createBranches();
       await repo.write('main.txt', '');
       await repo.commitAll('work on main');
+      // The graph ends where the branches fork: this is the oldest fork.
+      await repo.git('branch', 'base', 'HEAD~1');
       await repo.git('merge', '--quiet', '--no-edit', 'topic');
 
       const ui = await open();
@@ -455,7 +457,7 @@ describe('BranchesView', () => {
           expect.stringMatching(/^│ ● # \(topic\) work on topic/),
           expect.stringMatching(/^● │ # work on main/),
           '│╱',
-          expect.stringMatching(/^● # first commit/),
+          expect.stringMatching(/^● # \(base\) first commit/),
         ]);
       });
     });
@@ -492,6 +494,34 @@ describe('BranchesView', () => {
           '┆ 38 commits',
           expect.stringMatching(/^● # commit 1 ·/),
         ]);
+      });
+    });
+
+    it('ends the graph where the oldest branches fork', async () => {
+      repo = await createTempRepo();
+      for (const name of ['older', 'old', 'fork']) {
+        await repo.write(`${name}.txt`, '');
+        await repo.commitAll(`${name} history`);
+      }
+      await repo.git('switch', '--quiet', '--create', 'topic');
+      await repo.write('topic.txt', '');
+      await repo.commitAll('work on topic');
+      await repo.git('switch', '--quiet', 'main');
+      await repo.write('main.txt', '');
+      await repo.commitAll('work on main');
+      const ui = await open();
+
+      await waitFor(() => {
+        const rows = ui.pane('Graph · main');
+        expect(rows).toHaveLength(4);
+        expect(rows.at(-1)).toContain('fork history');
+      });
+      expect(ui.screen()).not.toContain('old history');
+
+      await ui.press('c');
+
+      await waitFor(() => {
+        expect(ui.screen()).toContain('older history');
       });
     });
 

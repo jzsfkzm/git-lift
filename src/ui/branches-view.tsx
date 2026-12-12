@@ -6,6 +6,7 @@ import { orderBranches } from './branch-order.js';
 import { judgeBranches, type BranchVisibility } from './branch-visibility.js';
 import { collapseGraph } from './graph-collapse.js';
 import { GraphLine } from './graph.js';
+import { trimGraph } from './graph-trim.js';
 import { moveSelection, scrollAmount } from './navigation.js';
 import { Pane, PANE_CHROME_ROWS } from './pane.js';
 import { SelectList } from './select-list.js';
@@ -31,7 +32,8 @@ const NO_ROWS: readonly HistoryRow[] = [];
  * has the local branches and then the remote ones, both in the order of the
  * graph, so going down either goes down the graph.
  *
- * The graph is reduced to the commits that give it its shape (`collapseGraph`),
+ * The graph is reduced to the commits that give it its shape
+ * (`collapseGraph`) and ends where the oldest branches fork (`trimGraph`),
  * which is what makes the branches easy to tell apart. `c` shows every commit.
  */
 export function BranchesView({
@@ -94,9 +96,13 @@ export function BranchesView({
   const history = graph.value ?? NO_ROWS;
   // The order of the list is the order of the commits, which the rows that
   // are left out do not change.
+  const tips = useMemo(
+    () => visible.map((candidate) => candidate.oid),
+    [visible],
+  );
   const rows = useMemo(
-    () => (isCollapsed ? collapseGraph(history) : history),
-    [history, isCollapsed],
+    () => (isCollapsed ? collapseGraph(trimGraph(history, tips)) : history),
+    [history, tips, isCollapsed],
   );
 
   // The list goes by the graph, so the two change together. Until the graph
