@@ -125,8 +125,13 @@ export function BranchesView({
   // first and moving them into place afterwards would be restless.
   const isSettled =
     all !== undefined && !branches.isLoading && !graph.isLoading;
+  // The graph draws the remote branches as well, the list is for the local
+  // ones: the branches there is something to do with.
   const ordered = useMemo(
-    () => orderBranches(visible, history),
+    () =>
+      orderBranches(visible, history).filter(
+        (candidate) => candidate.kind === 'local',
+      ),
     [visible, history],
   );
   const [settled, setSettled] = useState<readonly Branch[]>([]);
@@ -134,7 +139,10 @@ export function BranchesView({
     setSettled(ordered);
   }
   const list = isSettled ? ordered : settled;
-  const hiddenCount = (all?.length ?? list.length) - list.length;
+  const hiddenCount = showAll
+    ? 0
+    : (all ?? []).filter((candidate) => verdicts.get(candidate.ref)?.hidden)
+        .length;
   const current = list.find((candidate) => candidate.current);
   const selected = indexOfCursor(list, cursor, current);
   const branch = list[selected];
@@ -179,13 +187,6 @@ export function BranchesView({
     tipRow < listHeight ? 0 : tipRow - Math.floor(listHeight / 3),
   );
 
-  const remoteOnly = (action: string) => {
-    notify({
-      kind: 'error',
-      text: `Only local branches can be ${action}: check this one out first`,
-    });
-  };
-
   useInput(
     (input, key) => {
       const moved = moveSelection(input, key, selected, list.length);
@@ -208,7 +209,6 @@ export function BranchesView({
         } else {
           run(async () => {
             await repository.checkout(branch);
-            // Follow the checkout: for a remote branch that is a new row.
             setCursor(undefined);
           }, `Checked out ${branch.name}`);
         }
@@ -224,39 +224,31 @@ export function BranchesView({
           },
         });
       } else if (input === 'R') {
-        if (branch.kind === 'remote') {
-          remoteOnly('renamed');
-        } else {
-          ask({
-            kind: 'text',
-            label: `Rename ${branch.name} to`,
-            initialValue: branch.name,
-            onSubmit: (name) => {
-              run(
-                () => repository.renameBranch(branch.name, name),
-                `Renamed ${branch.name} to ${name}`,
-              );
-            },
-          });
-        }
+        ask({
+          kind: 'text',
+          label: `Rename ${branch.name} to`,
+          initialValue: branch.name,
+          onSubmit: (name) => {
+            run(
+              () => repository.renameBranch(branch.name, name),
+              `Renamed ${branch.name} to ${name}`,
+            );
+          },
+        });
       } else if (input === 'd' || input === 'D') {
         const force = input === 'D';
-        if (branch.kind === 'remote') {
-          remoteOnly('deleted');
-        } else {
-          ask({
-            kind: 'confirm',
-            question: force
-              ? `Delete ${branch.name} even if its commits are not merged anywhere?`
-              : `Delete the branch ${branch.name}?`,
-            onConfirm: () => {
-              run(
-                () => repository.deleteBranch(branch.name, { force }),
-                `Deleted ${branch.name}`,
-              );
-            },
-          });
-        }
+        ask({
+          kind: 'confirm',
+          question: force
+            ? `Delete ${branch.name} even if its commits are not merged anywhere?`
+            : `Delete the branch ${branch.name}?`,
+          onConfirm: () => {
+            run(
+              () => repository.deleteBranch(branch.name, { force }),
+              `Deleted ${branch.name}`,
+            );
+          },
+        });
       } else if (input === 'm') {
         if (branch.current) {
           notify({
@@ -368,23 +360,15 @@ function BranchLabel({
   /** Room for the row: the distance goes to its right end. */
   width: number;
 }) {
-  // Same colors as `git branch --all`.
-  const color = branch.current
-    ? 'green'
-    : branch.kind === 'remote'
-      ? 'red'
-      : undefined;
+  // Same color as `git branch`.
+  const color = branch.current ? 'green' : undefined;
 
   const mark = branch.current ? '* ' : '  ';
   const upstream = [
     ...(branch.ahead > 0 ? [` ↑${branch.ahead}`] : []),
     ...(branch.behind > 0 ? [` ↓${branch.behind}`] : []),
   ];
-  const gone = verdict?.gone
-    ? branch.kind === 'local'
-      ? ' (upstream gone)'
-      : ' (gone)'
-    : '';
+  const gone = verdict?.gone ? ' (upstream gone)' : '';
   const aside = distance ? formatDistance(distance) : '';
 
   // Whatever is there is a row of text and cannot be cut at the end of the

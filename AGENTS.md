@@ -19,17 +19,19 @@ Each view fills the terminal and is made of panes: lists on the left, the
 detail of the selected item on the right. Only one view is on screen at a time.
 
 The Branches view is about the branches one works on, not about every branch
-that anybody ever pushed (`branch-visibility.ts`):
+that anybody ever pushed (`branch-visibility.ts`). The list on the left has the
+local branches only, the ones there is something to do with, in the order of
+the graph. The graph draws the remote branches too. What is in view:
 
-- It shows the local branches and the remote branches they track. The default
-  branch of a remote is shown also without a local branch for it.
-- It leaves out a branch that was deleted on the remote, on both sides: the
+- The local branches and the remote branches they track. The default branch of
+  a remote is in view also without a local branch for it.
+- A branch that was deleted on the remote is left out, on both sides: the
   `origin/<name>` that lingers until it is pruned, and the local branch that
   tracked it. The checked-out branch, `main` and `master` always stay.
 
-`h` shows everything, with what is gone marked as such. The graph draws the
-branches of the list. The list has the local branches first and the remote
-ones after them, each in the order of the graph.
+`h` shows everything, with what is gone marked as such. The title of the list
+counts what is out of view. A remote branch cannot be selected, so it cannot be
+checked out from here: check out a local branch for it with git.
 
 The graph shows only the commits that give it its shape (`graph-collapse.ts`):
 where a branch or HEAD points, where lines fork or merge. A run of commits in

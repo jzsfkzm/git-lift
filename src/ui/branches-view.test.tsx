@@ -143,10 +143,9 @@ describe('BranchesView', () => {
         expect(rows(ui).find((row) => row.includes('* main'))).toMatch(
           /^❯ \* main ↑1 {2,}↑1$/,
         );
-        expect(rows(ui).find((row) => row.includes('origin/main'))).toBe(
-          '    origin/main',
-        );
       });
+      // `origin/main` is what it is measured against, and is not listed.
+      expect(rows(ui)).toHaveLength(1);
     });
 
     it('cuts a long name to make room for it', async () => {
@@ -208,7 +207,7 @@ describe('BranchesView', () => {
       ]);
     });
 
-    it('lists the remote branches that local ones track', async () => {
+    it('lists local branches only, and draws the remote ones', async () => {
       await createBranches();
       const clone = await cloneTempRepo(repo);
       others.push(clone);
@@ -220,10 +219,11 @@ describe('BranchesView', () => {
 
       const ui = await open(clone);
 
-      // After them, and with how far the two are apart.
-      expect(names(ui)).toEqual(['❯ * main ↑1 ↓1', '    origin/main']);
+      // With how far it is from the remote branch, which is not listed.
+      expect(names(ui)).toEqual(['❯ * main ↑1 ↓1']);
       await waitFor(() => {
         expect(ui.screen()).toContain('on main ↑1 ↓1');
+        expect(graph(ui).join('\n')).toContain('(origin/main)');
       });
     });
 
@@ -302,14 +302,14 @@ describe('BranchesView', () => {
 
       const ui = await open(clone);
 
-      expect(ui.screen()).toContain('Branches (2) · 1 hidden (h)');
-      expect(names(ui)).toEqual(['❯ * main', '    origin/main']);
+      expect(ui.screen()).toContain('Branches (1) · 1 hidden (h)');
+      expect(names(ui)).toEqual(['❯ * main']);
       await waitFor(() => {
         expect(graph(ui)).toEqual(onlyMain);
       });
     });
 
-    it('keeps the default branch of the remote without a local one for it', async () => {
+    it('draws the default branch of the remote without a local one for it', async () => {
       await createBranches();
       const clone = await cloneTempRepo(repo);
       others.push(clone);
@@ -318,7 +318,10 @@ describe('BranchesView', () => {
 
       const ui = await open(clone);
 
-      expect(names(ui)).toEqual(['❯ * work', '    origin/main']);
+      expect(names(ui)).toEqual(['❯ * work']);
+      await waitFor(() => {
+        expect(graph(ui).join('\n')).toContain('(* work, origin/main)');
+      });
     });
 
     it('leaves out a branch that was deleted on the remote, on both sides', async () => {
@@ -329,8 +332,8 @@ describe('BranchesView', () => {
 
       // Once the remote has answered.
       await waitFor(() => {
-        expect(ui.screen()).toContain('Branches (2) · 2 hidden (h)');
-        expect(names(ui)).toEqual(['❯ * main', '    origin/main']);
+        expect(ui.screen()).toContain('Branches (1) · 2 hidden (h)');
+        expect(names(ui)).toEqual(['❯ * main']);
         expect(graph(ui)).toEqual(onlyMain);
       });
     });
@@ -346,13 +349,8 @@ describe('BranchesView', () => {
       await ui.press('h');
 
       await waitFor(() => {
-        expect(ui.screen()).toContain('Branches (4) · all (h)');
-        expect(names(ui)).toEqual([
-          '    topic (upstream gone)',
-          '❯ * main',
-          '    origin/topic (gone)',
-          '    origin/main',
-        ]);
+        expect(ui.screen()).toContain('Branches (2) · all (h)');
+        expect(names(ui)).toEqual(['    topic (upstream gone)', '❯ * main']);
         expect(graph(ui)).toEqual([
           expect.stringMatching(/^● # \(topic, origin\/topic\) work on topic/),
           ...onlyMain,
@@ -362,15 +360,16 @@ describe('BranchesView', () => {
       await ui.press('h');
 
       await waitFor(() => {
-        expect(names(ui)).toEqual(['❯ * main', '    origin/main']);
+        expect(names(ui)).toEqual(['❯ * main']);
         expect(ui.screen()).not.toContain('work on topic');
       });
     });
 
     it('changes the list and the graph together, once the graph is drawn', async () => {
-      await createBranches();
-      const clone = await cloneTempRepo(repo);
-      others.push(clone);
+      const clone = await createClone();
+      await deleteOnRemote();
+      // From here on git knows by itself that the upstream is gone.
+      await clone.git('fetch', '--quiet', '--prune');
       const { getHistory } = await openRepository(clone.dir);
       // The graph of all branches is held back until `release` is called.
       let release: (() => void) | undefined;
@@ -396,19 +395,15 @@ describe('BranchesView', () => {
       });
 
       // Neither an empty graph, nor branches that will move once it is in.
-      expect(names(ui)).toEqual(['❯ * main', '    origin/main']);
+      expect(names(ui)).toEqual(['❯ * main']);
       expect(graph(ui)).toEqual(onlyMain);
 
       release?.();
 
       await waitFor(() => {
-        expect(names(ui)).toEqual([
-          '❯ * main',
-          '    origin/topic',
-          '    origin/main',
-        ]);
+        expect(names(ui)).toEqual(['    topic (upstream gone)', '❯ * main']);
         expect(graph(ui)).toEqual([
-          expect.stringMatching(/^● # \(origin\/topic\) work on topic/),
+          expect.stringMatching(/^● # \(topic\) work on topic/),
           ...onlyMain,
         ]);
       });
@@ -420,7 +415,7 @@ describe('BranchesView', () => {
       // From here on git knows by itself that the upstream is gone.
       await clone.git('fetch', '--quiet', '--prune');
       const ui = await open(clone);
-      expect(ui.screen()).toContain('Branches (2) · 1 hidden (h)');
+      expect(ui.screen()).toContain('Branches (1) · 1 hidden (h)');
       await ui.press('h');
       await waitFor(() => {
         expect(ui.screen()).toContain('topic (upstream gone)');
@@ -434,7 +429,7 @@ describe('BranchesView', () => {
 
       await waitFor(() => {
         expect(ui.screen()).toContain('Deleted topic');
-        expect(names(ui)).toEqual(['❯ * main', '    origin/main']);
+        expect(names(ui)).toEqual(['❯ * main']);
       });
       expect(await clone.git('branch', '--format=%(refname:short)')).toBe(
         'main\n',
@@ -449,11 +444,7 @@ describe('BranchesView', () => {
       const ui = await open(clone);
 
       await waitFor(() => {
-        expect(names(ui)).toEqual([
-          '❯ * topic (upstream gone)',
-          '    main',
-          '    origin/main',
-        ]);
+        expect(names(ui)).toEqual(['❯ * topic (upstream gone)', '    main']);
       });
     });
 
@@ -480,7 +471,7 @@ describe('BranchesView', () => {
       await ui.press('r');
 
       await waitFor(() => {
-        expect(names(ui)).toEqual(['❯ * main', '    origin/main']);
+        expect(names(ui)).toEqual(['❯ * main']);
       });
       expect(asked).toHaveLength(2);
     });
@@ -497,12 +488,7 @@ describe('BranchesView', () => {
           "Could not ask origin for its branches: '/no/such/repository' does",
         );
       });
-      expect(names(ui)).toEqual([
-        '    topic',
-        '❯ * main',
-        '    origin/topic',
-        '    origin/main',
-      ]);
+      expect(names(ui)).toEqual(['    topic', '❯ * main']);
     });
   });
 
@@ -751,38 +737,6 @@ describe('BranchesView', () => {
       });
     });
 
-    it('creates the local branch for a remote one, and moves to it', async () => {
-      await createBranches();
-      const clone = await cloneTempRepo(repo);
-      others.push(clone);
-      const ui = await open(clone);
-      // Nothing tracks it yet, so it has to be asked for.
-      await ui.press('h');
-      await waitFor(() => {
-        expect(ui.screen()).toContain('origin/topic');
-      });
-
-      await ui.press(keys.down, keys.enter);
-
-      const withTopic = [
-        '❯ * topic',
-        '    main',
-        '    origin/topic',
-        '    origin/main',
-      ];
-      await waitFor(() => {
-        expect(names(ui)).toEqual(withTopic);
-      });
-      expect(await currentBranch(clone)).toBe('topic');
-
-      // Now that it is tracked, it stays without being asked for.
-      await ui.press('h');
-      await waitFor(() => {
-        expect(ui.screen()).not.toContain('(h)');
-      });
-      expect(names(ui)).toEqual(withTopic);
-    });
-
     it('reports why a branch could not be checked out', async () => {
       await createBranches();
       await repo.git('switch', '--quiet', 'topic');
@@ -889,21 +843,6 @@ describe('BranchesView', () => {
         expect(names(ui)).toEqual(['❯   topic-2', '  * main']);
       });
     });
-
-    it('does not rename a remote branch', async () => {
-      await createBranches();
-      const clone = await cloneTempRepo(repo);
-      others.push(clone);
-      const ui = await open(clone);
-
-      await ui.press('G', 'R');
-
-      await waitFor(() => {
-        expect(ui.screen()).toContain(
-          'Only local branches can be renamed: check this one out first',
-        );
-      });
-    });
   });
 
   describe('deleting', () => {
@@ -964,21 +903,6 @@ describe('BranchesView', () => {
         expect(ui.screen()).toContain('Deleted topic');
       });
       expect(await localBranches()).toEqual(['main']);
-    });
-
-    it('does not delete a remote branch', async () => {
-      await createBranches();
-      const clone = await cloneTempRepo(repo);
-      others.push(clone);
-      const ui = await open(clone);
-
-      await ui.press('G', 'd');
-
-      await waitFor(() => {
-        expect(ui.screen()).toContain(
-          'Only local branches can be deleted: check this one out first',
-        );
-      });
     });
   });
 
