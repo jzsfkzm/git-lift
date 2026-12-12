@@ -31,6 +31,10 @@ that anybody ever pushed (`branch-visibility.ts`):
 branches of the list. The list has the local branches first and the remote
 ones after them, each in the order of the graph.
 
+The graph shows only the commits that give it its shape (`graph-collapse.ts`):
+where a branch or HEAD points, where lines fork or merge. A run of commits in
+between is one row that counts them. `c` shows every commit.
+
 To know what is gone the app asks the remotes when it starts and on `r`
 (`git ls-remote`: nothing is fetched or pruned). Until they answer, and when
 they cannot be asked, the view goes by what git knows.
@@ -90,6 +94,7 @@ src/
     pane.tsx, select-list.tsx, diff-view.tsx, prompt.tsx
                        Building blocks shared by the views
     graph.tsx          Rows of the branch graph: lines, commits, ref labels
+    graph-collapse.ts  Reduces the graph to the commits that give it its shape
     branch-visibility.ts, branch-order.ts
                        Which branches the branches view lists, and in what order
     use-loader.ts      Loads data, again when the repository changes

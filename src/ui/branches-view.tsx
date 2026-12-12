@@ -4,6 +4,7 @@ import type { Branch } from '../git/branches.js';
 import type { HistoryRow } from '../git/history.js';
 import { orderBranches } from './branch-order.js';
 import { judgeBranches, type BranchVisibility } from './branch-visibility.js';
+import { collapseGraph } from './graph-collapse.js';
 import { GraphLine } from './graph.js';
 import { moveSelection, scrollAmount } from './navigation.js';
 import { Pane, PANE_CHROME_ROWS } from './pane.js';
@@ -29,6 +30,9 @@ const NO_ROWS: readonly HistoryRow[] = [];
  * shared repository are few among many. `h` shows all of them. The list
  * has the local branches and then the remote ones, both in the order of the
  * graph, so going down either goes down the graph.
+ *
+ * The graph is reduced to the commits that give it its shape (`collapseGraph`),
+ * which is what makes the branches easy to tell apart. `c` shows every commit.
  */
 export function BranchesView({
   repository,
@@ -45,6 +49,7 @@ export function BranchesView({
   // it. Until the user moves it, it is on the branch that is checked out.
   const [cursor, setCursor] = useState<{ ref: string; index: number }>();
   const [showAll, setShowAll] = useState(false);
+  const [isCollapsed, setCollapsed] = useState(true);
 
   const loadBranches = useCallback(
     () => repository.getBranches(),
@@ -86,14 +91,23 @@ export function BranchesView({
   // While other branches are being drawn the last graph stays: it is the
   // same history, and an empty pane in between would only flicker.
   const graph = useLoader(loadGraph, revision, { keepPrevious: true });
-  const rows = graph.value ?? NO_ROWS;
+  const history = graph.value ?? NO_ROWS;
+  // The order of the list is the order of the commits, which the rows that
+  // are left out do not change.
+  const rows = useMemo(
+    () => (isCollapsed ? collapseGraph(history) : history),
+    [history, isCollapsed],
+  );
 
   // The list goes by the graph, so the two change together. Until the graph
   // of the branches to list is in, the list stays as it was: listing them
   // first and moving them into place afterwards would be restless.
   const isSettled =
     all !== undefined && !branches.isLoading && !graph.isLoading;
-  const ordered = useMemo(() => orderBranches(visible, rows), [visible, rows]);
+  const ordered = useMemo(
+    () => orderBranches(visible, history),
+    [visible, history],
+  );
   const [settled, setSettled] = useState<readonly Branch[]>([]);
   if (isSettled && settled !== ordered) {
     setSettled(ordered);
@@ -147,6 +161,8 @@ export function BranchesView({
         scroll.scrollBy(scrolled);
       } else if (input === 'h') {
         setShowAll(!showAll);
+      } else if (input === 'c') {
+        setCollapsed(!isCollapsed);
       } else if (!branch) {
         // Every other key acts on the selected branch.
       } else if (key.return) {
@@ -249,7 +265,12 @@ export function BranchesView({
         )}
       </Pane>
       <Pane
-        title={graphTitle(branch, tipRow, graph.value !== undefined)}
+        title={graphTitle(
+          branch,
+          tipRow,
+          graph.value !== undefined,
+          isCollapsed,
+        )}
         width={columns.right}
         height={height}
       >
@@ -325,14 +346,17 @@ function graphTitle(
   branch: Branch | undefined,
   tipRow: number,
   isLoaded: boolean,
+  isCollapsed: boolean,
 ): string {
+  // The key is named here, as for `h` in the list.
+  const mode = isCollapsed ? 'collapsed (c)' : 'all commits (c)';
   if (!branch || !isLoaded) {
-    return 'Graph';
+    return `Graph · ${mode}`;
   }
 
   return tipRow === -1
     ? `Graph · ${branch.name} is older than the last ${GRAPH_LIMIT} commits`
-    : `Graph · ${branch.name}`;
+    : `Graph · ${branch.name} · ${mode}`;
 }
 
 function listTitle(shown: number, hidden: number, showAll: boolean): string {

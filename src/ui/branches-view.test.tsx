@@ -480,6 +480,44 @@ describe('BranchesView', () => {
       });
     });
 
+    it('leaves out the commits between the ones that give it its shape', async () => {
+      repo = await createTempRepo();
+      addCommits(1, 40);
+      const ui = await open();
+
+      await waitFor(() => {
+        expect(ui.screen()).toContain('Graph · main · collapsed (c)');
+        expect(graph(ui)).toEqual([
+          expect.stringMatching(/^● # \(\* main\) commit 40 ·/),
+          '┆ 38 commits',
+          expect.stringMatching(/^● # commit 1 ·/),
+        ]);
+      });
+    });
+
+    it('shows every commit on c, and collapses them again on the next', async () => {
+      repo = await createTempRepo();
+      addCommits(1, 40);
+      const ui = await open();
+      await waitFor(() => {
+        expect(ui.screen()).toContain('38 commits');
+      });
+
+      await ui.press('c');
+
+      await waitFor(() => {
+        expect(ui.screen()).toContain('Graph · main · all commits (c)');
+        expect(ui.screen()).not.toContain('38 commits');
+        expect(graph(ui)[1]).toContain('commit 39');
+      });
+
+      await ui.press('c');
+
+      await waitFor(() => {
+        expect(ui.screen()).toContain('38 commits');
+      });
+    });
+
     it('scrolls to where the selected branch is', async () => {
       repo = await createTempRepo();
       await repo.write('file.txt', '');
@@ -487,6 +525,7 @@ describe('BranchesView', () => {
       await repo.git('branch', 'old');
       addCommits(2, 60);
       const ui = await open();
+      await ui.press('c');
       await waitFor(() => {
         expect(ui.pane('Graph · main')[0]).toContain('(* main) commit 60');
       });
@@ -511,8 +550,10 @@ describe('BranchesView', () => {
       repo = await createTempRepo();
       addCommits(1, 40);
       const ui = await open();
+      await ui.press('c');
       await waitFor(() => {
         expect(ui.pane('Graph · main')[0]).toContain('commit 40');
+        expect(ui.screen()).not.toContain('38 commits');
       });
 
       await ui.press('J');
