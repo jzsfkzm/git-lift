@@ -41,7 +41,7 @@ When you have **Uncommitted changes**, they appear above the commits in the grap
 
 The graph normally collapses runs of commits and stops below the oldest branch fork. The checked-out branch's own commits remain visible. Branch rows show their distance from the remote's default branch, or from `main` or `master` when there is no remote. Remote checks use `git ls-remote`; they do not fetch or prune.
 
-**Staging** shows unstaged and staged files with the selected diff. Use Tab or the left and right arrows to switch lists, and Space or Enter to stage or unstage a file. `a` stages all changes, `u` unstages all, `x` discards the selected unstaged change, `c` commits staged changes, and `A` adds them to the last commit.
+**Staging** shows unstaged and staged files with the selected diff. Use Left and Right to move between Unstaged, Staged, and Diff. Empty lists are skipped. Tab switches file lists. Space or Enter stages or unstages a file. In Diff, Up and Down scroll the patch. `a` stages all changes, `u` unstages all, `x` discards the selected unstaged change, `c` commits staged changes, and `A` adds them to the last commit.
 
 **Stashes** lists stashes and shows their changes. Use `s` to save tracked changes, `S` to include untracked files, `a` to apply the selected stash, `p` to pop it, or `d` to drop it.
 

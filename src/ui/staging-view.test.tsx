@@ -136,6 +136,25 @@ describe('StagingView', () => {
   });
 
   describe('diff', () => {
+    it('moves right through both lists to scroll the diff and back left', async () => {
+      await createChanges();
+      await repo.write('staged.txt', 'long line\n'.repeat(50));
+      await repo.git('add', 'staged.txt');
+      const ui = await open();
+      expect(ui.screen()).toMatch(/Unstaged \(2\).*Staged \(1\).*Diff/);
+      await ui.press(keys.down, keys.right);
+      await waitFor(() => expect(ui.pane('Diff')).toContain('+long line'));
+      const patch = ui.pane('Diff');
+      await ui.press(keys.right, keys.down);
+      await waitFor(() => expect(ui.pane('Diff')[0]).toBe(patch[1]));
+      await ui.press(keys.left);
+      await waitFor(() =>
+        expect(ui.pane('Staged')).toEqual(['❯ A staged.txt']),
+      );
+      await ui.press(keys.left);
+      await waitFor(() => expect(ui.pane('Diff')).toContain('+brand new'));
+    });
+
     it('shows the unstaged changes of the selected file', async () => {
       await createChanges();
 

@@ -11,10 +11,10 @@ import { Pane, PANE_CHROME_ROWS } from './pane.js';
 import { SelectList } from './select-list.js';
 import { useLoader } from './use-loader.js';
 import { useScroll } from './use-scroll.js';
-import { splitColumns, type ViewProps } from './view.js';
+import type { ViewProps } from './view.js';
 
 export const STAGING_HINTS =
-  'tab list · space stage · a/u all · x discard · c commit · A amend';
+  '←/→ pane · space stage · a/u all · x discard · c commit · A amend';
 
 type ListId = 'unstaged' | 'staged';
 
@@ -34,6 +34,7 @@ export function StagingView({
   notify,
 }: ViewProps) {
   const [focus, setFocus] = useState<ListId>('unstaged');
+  const [inDiff, setInDiff] = useState(false);
   const [cursors, setCursors] = useState({ unstaged: 0, staged: 0 });
 
   // Git lists tracked files before untracked ones, so staging a new file would
@@ -69,9 +70,7 @@ export function StagingView({
   );
   const diff = useLoader(loadDiff, revision);
 
-  const columns = splitColumns(width);
-  const upperHeight = Math.ceil(height / 2);
-  const lowerHeight = height - upperHeight;
+  const listWidth = Math.min(42, Math.floor(width / 4));
   const diffHeight = Math.max(0, height - PANE_CHROME_ROWS);
   const diffLineCount = useMemo(
     () => diffLines(diff.value ?? '').length,
@@ -88,12 +87,25 @@ export function StagingView({
       const moved = moveSelection(input, key, selected, lists[active].length);
       const scrolled = scrollAmount(input, key, diffHeight);
 
-      if (moved !== undefined) {
-        setCursors({ ...cursors, [active]: moved });
+      if (key.leftArrow || key.rightArrow || key.tab) {
+        if (key.tab) {
+          setInDiff(false);
+          setFocus(active === 'unstaged' ? 'staged' : 'unstaged');
+        } else if (key.leftArrow) {
+          if (inDiff) setInDiff(false);
+          else setFocus('unstaged');
+        } else if (isStaged || lists.staged.length === 0) {
+          setInDiff(true);
+        } else {
+          setFocus('staged');
+        }
       } else if (scrolled !== undefined) {
         scroll.scrollBy(scrolled);
-      } else if (key.tab || key.leftArrow || key.rightArrow) {
-        setFocus(active === 'unstaged' ? 'staged' : 'unstaged');
+      } else if (inDiff) {
+        if (key.upArrow || input === 'k') scroll.scrollBy(-1);
+        if (key.downArrow || input === 'j') scroll.scrollBy(1);
+      } else if (moved !== undefined) {
+        setCursors({ ...cursors, [active]: moved });
       } else if (input === ' ' || key.return) {
         if (file) {
           run(() =>
@@ -150,18 +162,18 @@ export function StagingView({
     { isActive },
   );
 
-  const renderList = (id: ListId, listHeight: number) => (
+  const renderList = (id: ListId) => (
     <Pane
       title={`${id === 'unstaged' ? 'Unstaged' : 'Staged'} (${lists[id].length})`}
-      width={columns.left}
-      height={listHeight}
-      isFocused={isActive && active === id}
+      width={listWidth}
+      height={height}
+      isFocused={isActive && !inDiff && active === id}
     >
       <SelectList
         items={lists[id]}
         selected={id === active ? selected : cursors[id]}
-        height={Math.max(0, listHeight - PANE_CHROME_ROWS)}
-        showCursor={isActive && active === id}
+        height={diffHeight}
+        showCursor={isActive && !inDiff && active === id}
         getKey={(item) => item.path}
         renderItem={(item) => <FileLabel file={item} list={id} />}
         emptyText={id === 'unstaged' ? 'No unstaged changes' : 'Nothing staged'}
@@ -171,13 +183,12 @@ export function StagingView({
 
   return (
     <Box width={width} height={height}>
-      <Box flexDirection="column">
-        {renderList('unstaged', upperHeight)}
-        {renderList('staged', lowerHeight)}
-      </Box>
+      {renderList('unstaged')}
+      {renderList('staged')}
       <Pane
         title={file ? `Diff · ${describe(file, active)}` : 'Diff'}
-        width={columns.right}
+        width={width - 2 * listWidth}
+        isFocused={isActive && inDiff}
         height={height}
       >
         {diff.error ? (
