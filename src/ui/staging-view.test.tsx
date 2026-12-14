@@ -285,6 +285,22 @@ describe('StagingView', () => {
       });
     });
 
+    it('stays in Unstaged when Staged fills again after being emptied', async () => {
+      await createChanges();
+      const ui = await open();
+      await ui.press(keys.right, keys.space);
+      await waitFor(() => {
+        expect(ui.pane('Staged')).toEqual(['Nothing staged']);
+        expect(ui.pane('Unstaged')[0]).toBe('❯ M changed.txt');
+      });
+
+      await ui.press(keys.space);
+      await waitFor(() => {
+        expect(ui.pane('Staged')).toEqual(['  M changed.txt']);
+        expect(ui.pane('Unstaged')[0]).toBe('❯ ? new.txt');
+      });
+    });
+
     it('unstages both sides of a staged rename', async () => {
       repo = await createTempRepo();
       await repo.write('old.txt', 'content\n');

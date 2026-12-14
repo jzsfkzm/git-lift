@@ -51,6 +51,10 @@ export function StagingView({
   const other = focus === 'unstaged' ? 'staged' : 'unstaged';
   const active =
     lists[focus].length === 0 && lists[other].length > 0 ? other : focus;
+  // Keep the new focus when the empty list gains files again.
+  if (active !== focus) {
+    setFocus(active);
+  }
   const isStaged = active === 'staged';
   // Follow the selected file across refreshes, even if another file
   // appears above it while the user is in Branches.
