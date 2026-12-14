@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { cleanup } from 'ink-testing-library';
 import type { Repository } from './git/repository.js';
 import { renderApp } from './test/render-app.js';
+import { keys } from './test/render-ui.js';
 import { createTempRepo, type TempRepo } from './test/temp-repo.js';
 import { waitFor } from './test/wait-for.js';
 
@@ -56,6 +57,62 @@ describe('App', () => {
     await waitFor(() => {
       expect(ui.screen()).toContain('Branches (1)');
     });
+  });
+
+  it('restores the staged file and diff offset after visiting branches', async () => {
+    await createRepo();
+    await repo.write('b.txt', 'short\n');
+    await repo.write(
+      'c.txt',
+      Array.from({ length: 50 }, (_, i) => 'line ' + i).join('\n'),
+    );
+    await repo.git('add', 'b.txt', 'c.txt');
+    await repo.write('pending.txt', 'pending\n');
+    const ui = await renderApp(repo, 'staging');
+    await waitFor(() => expect(ui.screen()).toContain('Staged (2)'));
+    await ui.press(keys.tab, keys.down);
+    await waitFor(() => expect(ui.pane('Diff')).toContain('+line 0'));
+    await ui.press(keys.pageDown);
+    await waitFor(() => expect(ui.pane('Diff')[0]).toMatch(/^\+line /));
+    const patch = ui.pane('Diff');
+    await ui.press('1');
+    await waitFor(() => expect(ui.screen()).toContain('Branches (1)'));
+    await repo.write('a.txt', 'earlier\n');
+    await repo.git('add', 'a.txt');
+    await ui.press('r');
+    await waitFor(() =>
+      expect(ui.screen()).toContain('Uncommitted changes (4)'),
+    );
+    await ui.press('2');
+    await waitFor(() => {
+      expect(ui.pane('Staged').at(-1)).toMatch(/^❯ .*c.txt$/);
+      expect(ui.pane('Diff')).toEqual(patch);
+    });
+  });
+
+  it('returns from staging to the same commit, focused pane and diff offset', async () => {
+    await createRepo();
+    await repo.write(
+      'file.txt',
+      Array.from({ length: 50 }, (_, i) => 'line ' + i).join('\n'),
+    );
+    await repo.commitAll('long patch');
+    await repo.write('new.txt', 'pending\n');
+    const ui = await renderApp(repo);
+    await waitFor(() => expect(ui.pane('Diff')).toContain('+pending'));
+    await ui.press(keys.right, keys.down);
+    await waitFor(() => expect(ui.pane('Diff')).toContain('+line 0'));
+    await ui.press(keys.right, keys.pageDown);
+    await waitFor(() => expect(ui.pane('Diff')[0]).toMatch(/^\+line /));
+    const patch = ui.pane('Diff');
+    await ui.press('2');
+    await waitFor(() => expect(ui.screen()).toContain('Unstaged (1)'));
+    await ui.press(keys.space);
+    await waitFor(() => expect(ui.screen()).toContain('Staged (1)'));
+    await ui.press('1');
+    await waitFor(() => expect(ui.pane('Diff')).toEqual(patch));
+    await ui.press(keys.down);
+    await waitFor(() => expect(ui.pane('Diff')[0]).toEqual(patch[1]));
   });
 
   it('shows the keys of the view that is open, and the ones that always work', async () => {

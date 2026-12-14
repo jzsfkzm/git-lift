@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { Box, Text, useApp, useInput, useStdin, useWindowSize } from 'ink';
-import { useCallback, useState } from 'react';
+import { Activity, useCallback, useState } from 'react';
 import type { Repository } from './git/repository.js';
 import type { BranchInfo } from './git/status.js';
 import { PromptLine, type Prompt } from './ui/prompt.js';
@@ -28,6 +28,7 @@ export function App({ repository, initialView }: AppProps) {
   const { isRawModeSupported: interactive } = useStdin();
   const { columns, rows } = useWindowSize();
   const [viewId, setViewId] = useState(initialView);
+  const [visited, setVisited] = useState<ViewId[]>([initialView ?? 'branches']);
   const [prompt, setPrompt] = useState<Prompt>();
   const { revision, busy, message, run, reload, notify } = useOperations();
 
@@ -42,6 +43,7 @@ export function App({ repository, initialView }: AppProps) {
       const target = VIEWS.find((candidate) => candidate.key === input);
 
       if (target) {
+        if (!visited.includes(target.id)) setVisited([...visited, target.id]);
         setViewId(target.id);
       } else if (input === 'r') {
         reload();
@@ -67,7 +69,6 @@ export function App({ repository, initialView }: AppProps) {
   const messageRows = Math.max(1, messageLines.length);
   // Header above, message and key hints below.
   const viewHeight = Math.max(0, rows - 1 - messageRows - 1);
-  const View = view.component;
 
   return (
     <Box flexDirection="column" width={columns} height={rows}>
@@ -94,18 +95,29 @@ export function App({ repository, initialView }: AppProps) {
         </Text>
       </Box>
 
-      <View
-        repository={repository}
-        status={status.value}
-        isActive={interactive && !prompt}
-        revision={revision}
-        staleBranches={staleBranches}
-        width={columns}
-        height={viewHeight}
-        run={run}
-        ask={setPrompt}
-        notify={notify}
-      />
+      {VIEWS.map(({ id, component: View }) => {
+        const visible = id === view.id;
+        // Keep the branch and staging cursors and scroll positions, but pause Git reads
+        // and keyboard handling while another tab is open.
+        if (!visible && (id === 'stashes' || !visited.includes(id)))
+          return null;
+        return (
+          <Activity key={id} mode={visible ? 'visible' : 'hidden'}>
+            <View
+              repository={repository}
+              status={status.value}
+              isActive={visible && interactive && !prompt}
+              revision={revision}
+              staleBranches={staleBranches}
+              width={columns}
+              height={viewHeight}
+              run={run}
+              ask={setPrompt}
+              notify={notify}
+            />
+          </Activity>
+        );
+      })}
 
       <Box flexDirection="column" height={messageRows} paddingX={1}>
         {prompt ? (

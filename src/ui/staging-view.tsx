@@ -52,7 +52,19 @@ export function StagingView({
   const active =
     lists[focus].length === 0 && lists[other].length > 0 ? other : focus;
   const isStaged = active === 'staged';
-  // A list can shrink under its cursor.
+  // Follow the selected file across refreshes, even if another file
+  // appears above it while the user is in Branches.
+  const [previous, setPrevious] = useState({ lists, active });
+  if (previous.lists !== lists || previous.active !== active) {
+    setPrevious({ lists, active });
+    if (previous.active === active) {
+      const path = previous.lists[active][cursors[active]]?.path;
+      const index = lists[active].findIndex((file) => file.path === path);
+      if (index >= 0 && index !== cursors[active]) {
+        setCursors({ ...cursors, [active]: index });
+      }
+    }
+  }
   const selected = Math.min(
     cursors[active],
     Math.max(0, lists[active].length - 1),
