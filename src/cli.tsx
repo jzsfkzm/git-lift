@@ -6,7 +6,7 @@ import { App } from './app.js';
 import { errorMessage } from './error-message.js';
 import { openRepository } from './git/repository.js';
 
-const USAGE = `Usage: git-cli [options]
+const USAGE = `Usage: git-lift [options]
 
 Interactive terminal UI for everyday git operations. Run it inside a git
 repository to work with its branches, its staging area and its stashes.
@@ -36,7 +36,7 @@ async function main(argv: string[]): Promise<number> {
       },
     }).values;
   } catch (error) {
-    process.stderr.write(`git-cli: ${errorMessage(error)}\n\n${USAGE}`);
+    process.stderr.write(`git-lift: ${errorMessage(error)}\n\n${USAGE}`);
     return 2;
   }
 
@@ -54,7 +54,7 @@ async function main(argv: string[]): Promise<number> {
   try {
     repository = await openRepository(process.cwd());
   } catch (error) {
-    process.stderr.write(`git-cli: ${errorMessage(error)}\n`);
+    process.stderr.write(`git-lift: ${errorMessage(error)}\n`);
     return 1;
   }
 
