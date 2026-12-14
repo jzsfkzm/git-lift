@@ -29,6 +29,8 @@ export type HistoryRow = {
 
 /** Operations that read the commit history. */
 export type HistoryOperations = {
+  /** Patch introduced by a commit, compared with its first parent. */
+  getCommitDiff: (oid: string) => Promise<string>;
   /**
    * Returns the newest commits, newest first, with the graph that connects
    * them. With a `ref` those are the commits reachable from it. Without one
@@ -84,6 +86,19 @@ export function createHistoryOperations(git: Git): HistoryOperations {
   }
 
   return {
+    async getCommitDiff(oid) {
+      return git(
+        'show',
+        '--format=',
+        '--first-parent',
+        '--diff-merges=first-parent',
+        '--no-color',
+        '--no-ext-diff',
+        '--no-textconv',
+        oid,
+        '--',
+      );
+    },
     async getHistory({ ref, limit = 200, branches } = {}) {
       const output = await git(
         'log',

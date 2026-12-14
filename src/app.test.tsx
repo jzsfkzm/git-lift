@@ -62,7 +62,7 @@ describe('App', () => {
     await createRepo();
     const ui = await renderApp(repo);
     expect(lastLine(ui.screen())).toMatch(
-      /^ enter checkout · .* m merge\s+J\/K scroll · r reload · q quit$/,
+      /^ ←\/→ pane · enter checkout · .*J\/K scroll · r reload · q quit$/,
     );
 
     await ui.press('3');

@@ -37,7 +37,7 @@ describe('BranchesView', () => {
 
   /** Opens the view and waits until the branches are listed. */
   async function open(target: TempRepo = repo) {
-    const ui = await renderApp(target, 'branches');
+    const ui = await renderApp(target, 'branches', { columns: 180 });
     await waitFor(() => {
       expect(ui.screen()).not.toContain('Loading…');
       expect(ui.screen()).toMatch(/Branches \(\d+\)/);
@@ -82,6 +82,41 @@ describe('BranchesView', () => {
   const localBranches = async () =>
     (await repo.git('branch', '--format=%(refname:short)')).trim().split('\n');
   const subjects = (ref: string) => repo.git('log', '--format=%s', ref);
+
+  it('moves between panes and shows the selected commit diff', async () => {
+    await createBranches();
+    const ui = await open();
+    await waitFor(() => expect(ui.pane('Diff').join('\n')).toContain('+one'));
+
+    await ui.press(keys.up);
+    await waitFor(() => expect(ui.pane('Diff').join('\n')).toContain('+topic'));
+    await ui.press(keys.right, keys.down);
+    await waitFor(() => expect(ui.pane('Diff').join('\n')).toContain('+one'));
+    await ui.press(keys.right, keys.left, keys.up);
+    await waitFor(() => expect(ui.pane('Diff').join('\n')).toContain('+topic'));
+    await ui.press(keys.left, keys.down);
+    await waitFor(() => expect(ui.pane('Diff').join('\n')).toContain('+one'));
+  });
+
+  it('shows pending changes above commits and removes the row on refresh', async () => {
+    await createBranches();
+    await repo.write('new.txt', 'pending\n');
+    const ui = await open();
+    await waitFor(() => {
+      expect(ui.pane('Graph')[0]).toContain('Uncommitted changes (1)');
+      expect(ui.pane('Diff')).toContain('+pending');
+    });
+    await ui.press(keys.right, keys.down);
+    await waitFor(() => expect(ui.pane('Diff')).toContain('+topic'));
+    await ui.press(keys.up);
+    await waitFor(() => expect(ui.pane('Diff')).toContain('+pending'));
+    await repo.commitAll('save changes');
+    await ui.press('r');
+    await waitFor(() => {
+      expect(ui.screen()).not.toContain('Uncommitted changes');
+      expect(ui.pane('Diff')).toContain('+pending');
+    });
+  });
 
   describe('distance', () => {
     /** The rows of the list as they are, the distance at their end. */

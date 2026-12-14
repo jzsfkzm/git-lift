@@ -25,6 +25,7 @@ export type StagingOperations = {
     file: Pick<FileStatus, 'path' | 'origPath' | 'index'>,
     options: { staged: boolean },
   ) => Promise<string>;
+  getUncommittedDiff: (files: readonly FileStatus[]) => Promise<string>;
   /** Commits what is staged. */
   commit: (message: string) => Promise<void>;
   /** Adds what is staged to the last commit, keeping its message. */
@@ -41,6 +42,26 @@ export function createStagingOperations(git: Git): StagingOperations {
    * others (e.g. `git stash`) use pathspec patterns internally and break.
    */
   const gitWithPaths: Git = (...args) => git('--literal-pathspecs', ...args);
+
+  async function untrackedDiff(path: string) {
+    // Git has nothing to compare an untracked file with, so compare it
+    // with an empty file to get it as a patch that adds every line.
+    try {
+      return await gitWithPaths(...DIFF, '--no-index', '--', '/dev/null', path);
+    } catch (error) {
+      // With --no-index, status 1 means "they differ", which they always
+      // do. It is also the status of a real failure, which says why.
+      if (
+        error instanceof GitError &&
+        error.exitCode === 1 &&
+        error.stderr === ''
+      ) {
+        return error.stdout;
+      }
+
+      throw error;
+    }
+  }
 
   return {
     async getStatus() {
@@ -95,29 +116,25 @@ export function createStagingOperations(git: Git): StagingOperations {
         return gitWithPaths(...DIFF, '--', file.path);
       }
 
-      // Git has nothing to compare an untracked file with, so compare it
-      // with an empty file to get it as a patch that adds every line.
-      try {
-        return await gitWithPaths(
-          ...DIFF,
-          '--no-index',
-          '--',
-          '/dev/null',
-          file.path,
-        );
-      } catch (error) {
-        // With --no-index, status 1 means "they differ", which they always
-        // do. It is also the status of a real failure, which says why.
-        if (
-          error instanceof GitError &&
-          error.exitCode === 1 &&
-          error.stderr === ''
-        ) {
-          return error.stdout;
-        }
+      return untrackedDiff(file.path);
+    },
 
-        throw error;
+    async getUncommittedDiff(files) {
+      // Keep both patches even when an unstaged edit cancels a staged one.
+      const [staged, unstaged] = await Promise.all([
+        git(...DIFF, '--cached', '--'),
+        git(...DIFF, '--'),
+      ]);
+      const sections = [];
+      if (staged) sections.push('Staged\n' + staged);
+      if (unstaged) sections.push('Unstaged\n' + unstaged);
+      const untracked = files.filter((file) => file.index === '?');
+      if (untracked.length) {
+        sections.push('Untracked');
+        for (const file of untracked)
+          sections.push(await untrackedDiff(file.path));
       }
+      return sections.join('\n');
     },
 
     async commit(message) {

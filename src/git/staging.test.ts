@@ -15,6 +15,21 @@ describe('staging operations', () => {
     await repo.remove();
   });
 
+  it('keeps both sides of a partial stage and includes new files', async () => {
+    await repo.write('file', 'original\n');
+    await repo.commitAll('initial');
+    await repo.write('file', 'staged\n');
+    await repo.git('add', 'file');
+    await repo.write('file', 'original\n');
+    await repo.write('new file', 'new content\n');
+    const repository = await openRepository(repo.dir);
+    const { files } = await repository.getStatus();
+    const patch = await repository.getUncommittedDiff(files);
+    expect(patch).toContain('-original\n+staged');
+    expect(patch).toContain('-staged\n+original');
+    expect(patch).toContain('+new content');
+  });
+
   describe('getStatus', () => {
     it('describes a repository without commits', async () => {
       const repository = await openRepository(repo.dir);

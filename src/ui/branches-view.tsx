@@ -4,6 +4,7 @@ import type { Branch, Distance } from '../git/branches.js';
 import type { HistoryRow } from '../git/history.js';
 import { orderBranches } from './branch-order.js';
 import { baseBranchOf, describeDistance, formatDistance } from './distance.js';
+import { DiffView, diffLines } from './diff-view.js';
 import { judgeBranches } from './branch-visibility.js';
 import { collapseGraph } from './graph-collapse.js';
 import { GraphLine } from './graph.js';
@@ -12,12 +13,13 @@ import { ownCommits } from './own-commits.js';
 import { moveSelection, scrollAmount } from './navigation.js';
 import { Pane, PANE_CHROME_ROWS } from './pane.js';
 import { SelectList } from './select-list.js';
+import { scrollWindow } from './scroll-window.js';
 import { useLoader } from './use-loader.js';
 import { useScroll } from './use-scroll.js';
-import { splitColumns, type ViewProps } from './view.js';
+import type { ViewProps } from './view.js';
 
 export const BRANCHES_HINTS =
-  'enter checkout · h all · n new · R rename · d/D delete · m merge';
+  '←/→ pane · enter checkout · h all · n new · R rename · d/D delete · m merge';
 
 /** Commits the graph goes back. Older ones only matter in ancient branches. */
 const GRAPH_LIMIT = 500;
@@ -25,25 +27,27 @@ const GRAPH_LIMIT = 500;
 /** The least of a name that is worth showing next to the distance. */
 const MIN_NAME = 6;
 
+const WORKTREE = 'worktree';
+const worktreeRow: HistoryRow = { graph: '', commit: undefined };
 const NO_ROWS: readonly HistoryRow[] = [];
 
 /**
- * The branches of the repository on the left. On the right the graph of how
- * they relate: where they forked, what was merged, how far apart they are.
- * The selected branch stands out in it and is scrolled into view.
+ * The branches on the left, their graph in the middle, and the selected
+ * commit's diff on the right. The arrows move focus between the panes.
  *
- * Both panes are about the branches that `judgeBranches` lets in, which in a
- * shared repository are few among many. `h` shows all of them. The list
- * has the local branches and then the remote ones, both in the order of the
- * graph, so going down either goes down the graph.
+ * The graph includes branches that `judgeBranches` lets in; `h` shows all of
+ * them. The list has local branches in the order of the graph.
  *
  * The graph is reduced to the commits that give it its shape
  * (`collapseGraph`) and ends where the oldest branches fork (`trimGraph`),
  * which is what makes the branches easy to tell apart. The commits of the
- * branch that is checked out stay in it. `c` shows every commit.
+ * branch that is checked out stay in it. `c` shows every commit. The graph
+ * also expands while navigating commits, so none of the loaded commits are
+ * skipped.
  */
 export function BranchesView({
   repository,
+  status,
   isActive,
   revision,
   staleBranches,
@@ -58,6 +62,11 @@ export function BranchesView({
   const [cursor, setCursor] = useState<{ ref: string; index: number }>();
   const [showAll, setShowAll] = useState(false);
   const [isCollapsed, setCollapsed] = useState(true);
+  const [focus, setFocus] = useState<'branches' | 'graph' | 'diff'>('branches');
+  const [commitCursor, setCommitCursor] = useState<{
+    branch: string | undefined;
+    key: string;
+  }>();
 
   const loadBranches = useCallback(
     () => repository.getBranches(),
@@ -109,15 +118,15 @@ export function BranchesView({
   // The work on the branch that is checked out is shown in full, the rest
   // only as far as it gives the graph its shape.
   const checkedOut = visible.find((candidate) => candidate.current);
-  const rows = useMemo(
+  const graphRows = useMemo(
     () =>
-      isCollapsed
+      isCollapsed && focus === 'branches'
         ? collapseGraph(
             trimGraph(history, tips),
             checkedOut && ownCommits(history, checkedOut.oid, tips),
           )
         : history,
-    [history, tips, checkedOut, isCollapsed],
+    [history, tips, checkedOut, isCollapsed, focus],
   );
 
   // The list goes by the graph, so the two change together. Until the graph
@@ -170,38 +179,109 @@ export function BranchesView({
   const distance =
     branch && branch.ref !== baseRef ? distances?.get(branch.ref) : undefined;
 
-  const columns = splitColumns(width);
+  const leftWidth = Math.min(
+    width,
+    Math.max(0, Math.min(32, Math.max(30, Math.floor(width * 0.25)))),
+  );
+  const graphWidth = Math.floor((width - leftWidth) / 2);
+  const diffWidth = width - leftWidth - graphWidth;
   // Room for a row of the list: not the border, the padding and the cursor.
-  const rowWidth = columns.left - 4 - 2;
+  const rowWidth = leftWidth - 4 - 2;
   const listHeight = Math.max(0, height - PANE_CHROME_ROWS);
   // Row of the commit the selected branch points at, or -1 when the graph
   // does not go back that far.
-  const tipRow = rows.findIndex((row) => row.commit?.oid === branch?.oid);
+  const files = status?.files;
+  const dirty = Boolean(files?.length);
+  const rows = dirty ? [worktreeRow, ...graphRows] : graphRows;
+  const tipRow = rows.findIndex(
+    (row) => row.commit && row.commit.oid === branch?.oid,
+  );
+  const defaultKey =
+    dirty && (!branch || branch.current) ? WORKTREE : branch?.oid;
+  const keys = rows.map((row) =>
+    row === worktreeRow ? WORKTREE : row.commit?.oid,
+  );
+  const selectable = keys.filter((key) => key !== undefined);
+  const cursorKey =
+    commitCursor && commitCursor.branch === branch?.ref
+      ? commitCursor.key
+      : undefined;
+  const selectedKey =
+    focus === 'branches'
+      ? defaultKey
+      : cursorKey && selectable.includes(cursorKey)
+        ? cursorKey
+        : defaultKey && selectable.includes(defaultKey)
+          ? defaultKey
+          : selectable[0];
+  const commitIndex = selectedKey ? selectable.indexOf(selectedKey) : 0;
+  const selectedRow = selectedKey ? keys.indexOf(selectedKey) : -1;
+  const pendingFiles = selectedKey === WORKTREE ? files : undefined;
+  const loadDiff = useMemo(() => {
+    if (pendingFiles) return () => repository.getUncommittedDiff(pendingFiles);
+    return selectedKey
+      ? () => repository.getCommitDiff(selectedKey)
+      : undefined;
+  }, [repository, selectedKey, pendingFiles]);
+  const diff = useLoader(loadDiff, revision);
+  const diffScroll = useScroll(
+    selectedKey ?? '',
+    diffLines(diff.value ?? '').length,
+    listHeight,
+  );
   const scroll = useScroll(
     // Start over when another branch is selected, and when its tip moves.
-    `${branch?.ref ?? ''}:${tipRow}`,
+    `${branch?.ref ?? ''}:${tipRow}:${defaultKey ?? ''}`,
     rows.length,
     listHeight,
     // A tip on the first page is in view without scrolling. Further down,
     // show it with some of what leads up to it.
-    tipRow < listHeight ? 0 : tipRow - Math.floor(listHeight / 3),
+    selectedKey === WORKTREE || tipRow < listHeight
+      ? 0
+      : tipRow - Math.floor(listHeight / 3),
   );
+  const graphOffset =
+    focus === 'branches'
+      ? scroll.offset
+      : scrollWindow(rows.length, Math.max(0, selectedRow), listHeight).start;
 
   useInput(
     (input, key) => {
-      const moved = moveSelection(input, key, selected, list.length);
+      const moved = moveSelection(
+        input,
+        key,
+        focus === 'graph' ? commitIndex : selected,
+        focus === 'graph' ? selectable.length : list.length,
+      );
       const scrolled = scrollAmount(input, key, listHeight);
 
-      if (moved !== undefined) {
+      if (key.leftArrow || key.rightArrow) {
+        const panes = ['branches', 'graph', 'diff'] as const;
+        const next = Math.max(
+          0,
+          Math.min(2, panes.indexOf(focus) + (key.rightArrow ? 1 : -1)),
+        );
+        setFocus(panes[next] ?? 'branches');
+      } else if (
+        focus === 'diff' &&
+        (key.upArrow || input === 'k' || key.downArrow || input === 'j')
+      ) {
+        diffScroll.scrollBy(key.upArrow || input === 'k' ? -1 : 1);
+      } else if (moved !== undefined && focus === 'graph') {
+        const target = selectable[moved];
+        if (target) setCommitCursor({ branch: branch?.ref, key: target });
+      } else if (moved !== undefined && focus === 'branches') {
         const target = list[moved];
+        setCommitCursor(undefined);
         setCursor(target && { ref: target.ref, index: moved });
       } else if (scrolled !== undefined) {
-        scroll.scrollBy(scrolled);
+        if (focus !== 'branches') diffScroll.scrollBy(scrolled);
+        else scroll.scrollBy(scrolled);
       } else if (input === 'h') {
         setShowAll(!showAll);
       } else if (input === 'c') {
         setCollapsed(!isCollapsed);
-      } else if (!branch) {
+      } else if (!branch || focus !== 'branches') {
         // Every other key acts on the selected branch.
       } else if (key.return) {
         if (branch.current) {
@@ -273,9 +353,9 @@ export function BranchesView({
     <Box width={width} height={height}>
       <Pane
         title={listTitle(list.length, hiddenCount, showAll)}
-        width={columns.left}
+        width={leftWidth}
         height={height}
-        isFocused={isActive}
+        isFocused={isActive && focus === 'branches'}
       >
         {branches.error ? (
           <Text color="red">{branches.error}</Text>
@@ -284,7 +364,7 @@ export function BranchesView({
             items={list}
             selected={selected}
             height={listHeight}
-            showCursor={isActive}
+            showCursor={isActive && focus === 'branches'}
             getKey={(item) => item.ref}
             renderItem={(item) => (
               <BranchLabel
@@ -305,25 +385,57 @@ export function BranchesView({
           branch,
           tipRow,
           graph.value !== undefined,
-          isCollapsed,
+          isCollapsed && focus === 'branches',
           distance && base && describeDistance(distance, base.name),
+          focus !== 'branches',
         )}
-        width={columns.right}
+        width={graphWidth}
         height={height}
+        isFocused={isActive && focus === 'graph'}
       >
         {graph.error ? (
           <Text color="red">{graph.error}</Text>
         ) : (
-          rows
-            .slice(scroll.offset, scroll.offset + listHeight)
-            .map((row, index) => (
+          rows.slice(graphOffset, graphOffset + listHeight).map((row, index) =>
+            row === worktreeRow ? (
+              <Text
+                key={WORKTREE}
+                wrap="truncate-end"
+                color="yellow"
+                inverse={selectedKey === WORKTREE}
+              >
+                Uncommitted changes ({files?.length})
+              </Text>
+            ) : (
               <GraphLine
-                key={scroll.offset + index}
+                key={`${row.commit?.oid ?? row.graph}:${index}`}
                 row={row}
                 remoteBranches={remoteBranches}
                 highlighted={branch}
+                selected={
+                  focus === 'branches'
+                    ? undefined
+                    : row.commit !== undefined && row.commit.oid === selectedKey
+                }
               />
-            ))
+            ),
+          )
+        )}
+      </Pane>
+      <Pane
+        title="Diff"
+        width={diffWidth}
+        height={height}
+        isFocused={isActive && focus === 'diff'}
+      >
+        {diff.error ? (
+          <Text color="red">{diff.error}</Text>
+        ) : (
+          <DiffView
+            text={diff.value ?? ''}
+            offset={diffScroll.offset}
+            height={listHeight}
+          />
         )}
       </Pane>
     </Box>
@@ -410,9 +522,14 @@ function graphTitle(
   isCollapsed: boolean,
   /** How far the branch is from the base, in words. */
   distance: string | undefined,
+  navigatingCommits: boolean,
 ): string {
   // The key is named here, as for `h` in the list.
-  const mode = isCollapsed ? 'collapsed (c)' : 'all commits (c)';
+  const mode = navigatingCommits
+    ? 'select commit'
+    : isCollapsed
+      ? 'collapsed (c)'
+      : 'all commits (c)';
   if (!branch || !isLoaded) {
     return `Graph · ${mode}`;
   }

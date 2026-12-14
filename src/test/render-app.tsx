@@ -13,7 +13,11 @@ export type RenderedApp = RenderedUi & { repository: Repository };
 export async function renderApp(
   repo: TempRepo,
   view?: ViewId,
-  options: { rows?: number; overrides?: Partial<Repository> } = {},
+  options: {
+    rows?: number;
+    columns?: number;
+    overrides?: Partial<Repository>;
+  } = {},
 ): Promise<RenderedApp> {
   const repository = {
     ...(await openRepository(repo.dir)),
@@ -21,6 +25,7 @@ export async function renderApp(
   };
   const ui = renderUi(<App repository={repository} initialView={view} />, {
     rows: options.rows,
+    columns: options.columns,
   });
 
   return { ...ui, repository };

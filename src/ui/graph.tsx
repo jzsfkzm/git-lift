@@ -103,6 +103,7 @@ export type GraphLineProps = {
   remoteBranches: ReadonlySet<string>;
   /** The branch to make stand out where it points. */
   highlighted?: { name: string; kind: 'local' | 'remote'; oid: string };
+  selected?: boolean;
 };
 
 /**
@@ -114,13 +115,14 @@ export function GraphLine({
   row,
   remoteBranches,
   highlighted,
+  selected,
 }: GraphLineProps) {
   const { graph, commit, collapsed } = row;
   const isHighlighted = commit !== undefined && commit.oid === highlighted?.oid;
   const labels = commit ? parseRefs(commit.refs, remoteBranches) : [];
 
   return (
-    <Text wrap="truncate-end" bold={isHighlighted}>
+    <Text wrap="truncate-end" bold={isHighlighted} inverse={selected}>
       {[...graph].map((character, column) =>
         character === ' ' ? (
           ' '

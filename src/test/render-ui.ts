@@ -39,9 +39,16 @@ export const keys = {
  * Renders an Ink element into a fake terminal 100 columns wide and of a
  * fixed height, so layout does not depend on the terminal the tests run in.
  */
-export function renderUi(tree: ReactElement, { rows = 30 } = {}): RenderedUi {
+export function renderUi(
+  tree: ReactElement,
+  { rows = 30, columns = 100 } = {},
+): RenderedUi {
   const ui = render(tree);
   Object.assign(ui.stdout, { rows });
+  Object.defineProperty(ui.stdout, 'columns', {
+    value: columns,
+    configurable: true,
+  });
   ui.stdout.emit('resize');
 
   const press = async (...sequence: string[]) => {

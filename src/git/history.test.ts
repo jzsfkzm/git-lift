@@ -74,6 +74,25 @@ describe('getHistory', () => {
   const subjects = (rows: Awaited<ReturnType<typeof parseHistory>>) =>
     rows.flatMap((row) => (row.commit ? [row.commit.subject] : []));
 
+  it('shows the patch of a commit, including a root commit', async () => {
+    const repository = await openRepository(repo.dir);
+    const root = (await repo.git('rev-parse', 'main')).trim();
+    const topic = (await repo.git('rev-parse', 'topic')).trim();
+    expect(await repository.getCommitDiff(root)).toContain('+one');
+    const patch = await repository.getCommitDiff(topic);
+    expect(patch).toContain('topic.txt');
+    expect(patch).not.toContain('+one');
+  });
+
+  it('shows a merge relative to its first parent', async () => {
+    await repo.git('merge', '--quiet', '--no-ff', '--no-edit', 'topic');
+    const repository = await openRepository(repo.dir);
+    const merge = (await repo.git('rev-parse', 'HEAD')).trim();
+    const patch = await repository.getCommitDiff(merge);
+    expect(patch).toContain('topic.txt');
+    expect(patch).not.toContain('file.txt');
+  });
+
   it('returns the commits of one branch, newest first', async () => {
     const repository = await openRepository(repo.dir);
 
