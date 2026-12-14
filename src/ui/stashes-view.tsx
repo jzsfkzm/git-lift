@@ -24,6 +24,7 @@ export function StashesView({
   width,
   height,
   run,
+  askModel,
   ask,
 }: ViewProps) {
   const [cursor, setCursor] = useState(0);
@@ -69,6 +70,10 @@ export function StashesView({
 
   useInput(
     (input, key) => {
+      if (input === '/') {
+        askModel(stash ? stash.ref + ' · ' + stash.message : 'Stashes', diff);
+        return;
+      }
       const moved = moveSelection(input, key, selected, list.length);
       const scrolled = scrollAmount(input, key, listHeight);
 

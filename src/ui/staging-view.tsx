@@ -30,6 +30,7 @@ export function StagingView({
   width,
   height,
   run,
+  askModel,
   ask,
   notify,
 }: ViewProps) {
@@ -100,6 +101,10 @@ export function StagingView({
 
   useInput(
     (input, key) => {
+      if (input === '/') {
+        askModel(file ? active + ' · ' + file.path : 'Staging', diff);
+        return;
+      }
       const moved = moveSelection(input, key, selected, lists[active].length);
       const scrolled = scrollAmount(input, key, diffHeight);
 

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
+import { symlink } from 'node:fs/promises';
 import { cleanup } from 'ink-testing-library';
 import type { Repository } from './git/repository.js';
 import { renderApp } from './test/render-app.js';
@@ -115,6 +116,129 @@ describe('App', () => {
     await waitFor(() => expect(ui.pane('Diff')[0]).toEqual(patch[1]));
   });
 
+  it('remembers the chosen CLI and version and lets the user override it', async () => {
+    await createRepo();
+    await symlink(process.execPath, repo.dir + '/.git/claude');
+    const ui = await renderApp(repo);
+    await waitFor(() => expect(ui.pane('Diff')).toContain('+one'));
+    const env = jest.replaceProperty(process, 'env', {
+      ...process.env,
+      PATH: repo.dir + '/.git',
+      ANTHROPIC_MODEL: 'sonnet',
+      GIT_LIFT_MODEL: '["custom"]',
+    });
+    try {
+      await ui.press('/', keys.down, keys.enter);
+      await waitFor(() => expect(ui.screen()).toContain('Claude Sonnet 4.6'));
+      await ui.press(keys.down, keys.enter);
+      await waitFor(() =>
+        expect(ui.screen()).toContain('Ask Claude Sonnet 5.5'),
+      );
+      await ui.press(keys.escape, '/');
+      await waitFor(() =>
+        expect(ui.screen()).toContain('Ask Claude Sonnet 5.5:'),
+      );
+      await ui.type('my draft');
+      await ui.press(keys.tab);
+      await waitFor(() => expect(ui.screen()).toContain('❯ Claude Sonnet 5.5'));
+      await ui.press('m');
+      await waitFor(() => expect(ui.screen()).toContain('Claude Haiku 4.5'));
+      await ui.press(keys.end, keys.up, keys.enter);
+      await waitFor(() =>
+        expect(ui.screen()).toContain('Ask Claude Haiku 4.5'),
+      );
+      await waitFor(() => expect(ui.screen()).toContain('my draft'));
+      await ui.press(keys.escape, '/');
+      await waitFor(() =>
+        expect(ui.screen()).toContain('Ask Claude Haiku 4.5:'),
+      );
+    } finally {
+      env.restore();
+    }
+  });
+
+  it('lets a workspace CLI edit a file and request a reviewed commit', async () => {
+    await createRepo();
+    await repo.write('other', 'unrelated');
+    const ui = await renderApp(repo, 'staging');
+    await waitFor(() => expect(ui.pane('Diff')).toContain('+unrelated'));
+    const env = jest.replaceProperty(process, 'env', {
+      ...process.env,
+      GIT_LIFT_MODEL: JSON.stringify([
+        process.execPath,
+        '-e',
+        "require('fs').writeFileSync('file.txt','edited');console.log(JSON.stringify({commit:'fix: edit file',paths:['file.txt']}))",
+      ]),
+    });
+    try {
+      for (const confirm of ['n', 'y']) {
+        await ui.press('/');
+        await waitFor(() => expect(ui.screen()).toContain('Ask a model'));
+        if (confirm === 'n') await ui.press(keys.enter);
+        await ui.type('edit and commit');
+        await ui.press(keys.enter);
+        await waitFor(() => {
+          expect(ui.screen()).toContain('Review commit');
+          expect(ui.screen()).toContain('fix: edit file');
+          expect(ui.screen()).toContain('+edited');
+        });
+        expect(await repo.git('log', '-1', '--format=%s')).toContain(
+          'first commit',
+        );
+        await ui.press(confirm);
+        if (confirm === 'n') {
+          await waitFor(() => expect(ui.screen()).toContain('Unstaged (2)'));
+          await ui.press(keys.up);
+          await waitFor(() => expect(ui.pane('Diff')).toContain('+edited'));
+        }
+      }
+      await waitFor(() => expect(ui.screen()).toContain('Committed'));
+      expect(await repo.git('log', '-1', '--format=%s')).toContain(
+        'fix: edit file',
+      );
+      expect(await repo.git('status', '--short')).toBe('?? other\n');
+    } finally {
+      env.restore();
+    }
+  });
+
+  it('asks a CLI about just the selected patch and restores the file after follow-up', async () => {
+    await createRepo();
+    await repo.write('file.txt', 'private other file\n');
+    await repo.write('new.txt', 'selected content\n');
+    const ui = await renderApp(repo, 'staging');
+    await waitFor(() => expect(ui.screen()).toContain('Unstaged (2)'));
+    await ui.press(keys.down);
+    await waitFor(() => expect(ui.pane('Diff')).toContain('+selected content'));
+    const env = jest.replaceProperty(process, 'env', {
+      ...process.env,
+      GIT_LIFT_MODEL: JSON.stringify([
+        process.execPath,
+        '-e',
+        "const s=require('fs').readFileSync(0,'utf8'); console.log(s.includes('private other file') ? 'wrong patch' : s.includes('Answer: first response') ? 'second response' : s.includes('+selected content') && s.includes('Question: explain') ? 'first response' : 'missing context')",
+      ]),
+    });
+    try {
+      await ui.press('/');
+      await waitFor(() => expect(ui.screen()).toContain('Ask a model'));
+      await ui.press(keys.enter);
+      await ui.type('explain');
+      await ui.press(keys.enter);
+      await waitFor(() => expect(ui.screen()).toContain('first response'));
+      await waitFor(() => expect(ui.screen()).toContain('follow up'));
+      await ui.press('/');
+      await ui.type('why');
+      await ui.press(keys.enter);
+      await waitFor(() => expect(ui.screen()).toContain('second response'));
+      await ui.press(keys.escape);
+      await waitFor(() =>
+        expect(ui.pane('Diff')).toContain('+selected content'),
+      );
+    } finally {
+      env.restore();
+    }
+  });
+
   it('shows the keys of the view that is open, and the ones that always work', async () => {
     await createRepo();
     const ui = await renderApp(repo);
@@ -126,7 +250,7 @@ describe('App', () => {
 
     await waitFor(() => {
       expect(lastLine(ui.screen())).toMatch(
-        /^ s stash · .* d drop\s+J\/K scroll/,
+        /^ s stash · .* d drop\s+\/ ask · J\/K scroll/,
       );
     });
   });

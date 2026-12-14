@@ -5,6 +5,10 @@ import type { Message } from './use-operations.js';
 
 /** What the app gives to whichever view is on screen. */
 export type ViewProps = {
+  askModel: (
+    title: string,
+    diff: { value?: string; error?: string; isLoading: boolean },
+  ) => void;
   repository: Repository;
   /** Current status of the repository; `undefined` until it has loaded. */
   status: RepoStatus | undefined;

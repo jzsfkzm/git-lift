@@ -1,3 +1,12 @@
+import {
+  readPreference,
+  savePreference,
+  providers,
+  type Provider,
+} from './models.js';
+import { errorMessage } from './error-message.js';
+import { ModelPanel, type ModelContext } from './ui/model-panel.js';
+import type { ViewProps } from './ui/view.js';
 import path from 'node:path';
 import { Box, Text, useApp, useInput, useStdin, useWindowSize } from 'ink';
 import { Activity, useCallback, useState } from 'react';
@@ -16,13 +25,14 @@ export type AppProps = {
   repository: Repository;
   /** The view to open on. Defaults to the first one. */
   initialView?: ViewId;
+  modelPreferences?: string;
 };
 
 /**
  * The frame around the views: tabs to switch between them, the state of the
  * repository, and the lines at the bottom for messages, prompts and keys.
  */
-export function App({ repository, initialView }: AppProps) {
+export function App({ repository, initialView, modelPreferences }: AppProps) {
   const { exit } = useApp();
   // Without a TTY (piped input, CI) there are no key presses to listen for.
   const { isRawModeSupported: interactive } = useStdin();
@@ -31,6 +41,44 @@ export function App({ repository, initialView }: AppProps) {
   const [visited, setVisited] = useState<ViewId[]>([initialView ?? 'branches']);
   const [prompt, setPrompt] = useState<Prompt>();
   const { revision, busy, message, run, reload, notify } = useOperations();
+
+  const [preference, setPreference] = useState(() =>
+    readPreference(modelPreferences),
+  );
+  function remember(name: string, model: string) {
+    const next = { name, models: new Map(preference.models).set(name, model) };
+    setPreference(next);
+    if (modelPreferences) {
+      try {
+        savePreference(modelPreferences, next);
+      } catch (error) {
+        notify({
+          kind: 'error',
+          text: 'Could not save model preference: ' + errorMessage(error),
+        });
+      }
+    }
+  }
+  const [panel, setPanel] = useState<{
+    context: ModelContext;
+    choices: Provider[];
+  }>();
+  const askModel: ViewProps['askModel'] = (title, diff) => {
+    try {
+      if (busy) throw new Error('Wait for the current operation to finish');
+      if (diff.isLoading || status.isLoading)
+        throw new Error('Wait for the diff to load');
+      if (diff.error) throw new Error(diff.error);
+      const choices = providers();
+      if (!choices.length)
+        throw new Error(
+          'No model CLI found. Install Claude Code, Codex, Gemini, Ollama or llm, or set GIT_LIFT_MODEL.',
+        );
+      setPanel({ context: { title, patch: diff.value ?? '' }, choices });
+    } catch (error) {
+      notify({ kind: 'error', text: errorMessage(error) });
+    }
+  };
 
   const loadStatus = useCallback(() => repository.getStatus(), [repository]);
   const status = useLoader(loadStatus, revision);
@@ -54,7 +102,7 @@ export function App({ repository, initialView }: AppProps) {
       }
     },
     // While a prompt is open, every key is an answer to it.
-    { isActive: interactive && !prompt },
+    { isActive: interactive && !prompt && !panel },
   );
 
   const view = VIEWS.find((candidate) => candidate.id === viewId) ?? VIEWS[0];
@@ -70,7 +118,7 @@ export function App({ repository, initialView }: AppProps) {
   // Header above, message and key hints below.
   const viewHeight = Math.max(0, rows - 1 - messageRows - 1);
 
-  return (
+  const frame = (
     <Box flexDirection="column" width={columns} height={rows}>
       <Box justifyContent="space-between">
         <Text>
@@ -106,12 +154,13 @@ export function App({ repository, initialView }: AppProps) {
             <View
               repository={repository}
               status={status.value}
-              isActive={visible && interactive && !prompt}
+              isActive={visible && interactive && !prompt && !panel}
               revision={revision}
               staleBranches={staleBranches}
               width={columns}
               height={viewHeight}
               run={run}
+              askModel={askModel}
               ask={setPrompt}
               notify={notify}
             />
@@ -152,8 +201,56 @@ export function App({ repository, initialView }: AppProps) {
           {/* The keys that work everywhere keep their place; a narrow
               terminal cuts the hints of the view instead. */}
           <Box flexShrink={0} marginLeft={1}>
-            <Text dimColor>J/K scroll · r reload · q quit</Text>
+            <Text dimColor>/ ask · J/K scroll · r reload · q quit</Text>
           </Box>
+        </Box>
+      )}
+    </Box>
+  );
+  const insetX = Math.min(
+    Math.floor(columns / 12),
+    Math.max(0, Math.floor((columns - 42) / 2)),
+  );
+  const insetY = Math.min(
+    Math.floor(rows / 10),
+    Math.max(0, Math.floor((rows - 14) / 2)),
+  );
+  const dialogWidth = columns - 2 * insetX;
+  const dialogHeight = rows - 2 * insetY;
+  return (
+    <Box width={columns} height={rows}>
+      {frame}
+      {panel && (
+        <Box
+          position="absolute"
+          left={insetX}
+          top={insetY}
+          width={dialogWidth}
+          height={dialogHeight}
+        >
+          {/* Clear the underlying panes using the terminal's own background. */}
+          <Box position="absolute" width={dialogWidth} height={dialogHeight}>
+            <Text>
+              {Array<string>(dialogHeight)
+                .fill(' '.repeat(dialogWidth))
+                .join('\n')}
+            </Text>
+          </Box>
+          <ModelPanel
+            {...panel}
+            workspace={repository.root}
+            run={run}
+            getStagedSnapshot={repository.getStagedSnapshot}
+            commit={(message, snapshot) => {
+              setPanel(undefined);
+              run(() => repository.commit(message, snapshot), 'Committed');
+            }}
+            preference={preference}
+            remember={remember}
+            width={dialogWidth}
+            height={dialogHeight}
+            close={() => setPanel(undefined)}
+          />
         </Box>
       )}
     </Box>

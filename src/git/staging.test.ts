@@ -30,6 +30,21 @@ describe('staging operations', () => {
     expect(patch).toContain('+new content');
   });
 
+  it('rejects a reviewed commit if a proposed file or the index changes', async () => {
+    await repo.write('one', 'staged');
+    await repo.git('add', 'one');
+    await repo.write('two', 'new');
+    const repository = await openRepository(repo.dir);
+    const review = await repository.getStagedSnapshot(['two']);
+    await repo.write('two', 'newer');
+    await expect(repository.commit('stale', review)).rejects.toThrow('Review');
+    await repo.write('two', 'new');
+    await repo.write('one', 'different');
+    await repo.git('add', 'one');
+    await expect(repository.commit('stale', review)).rejects.toThrow('Review');
+    expect(await repo.git('status', '--short')).toContain('?? two');
+  });
+
   describe('getStatus', () => {
     it('describes a repository without commits', async () => {
       const repository = await openRepository(repo.dir);

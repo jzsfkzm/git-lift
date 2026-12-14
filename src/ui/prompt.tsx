@@ -7,6 +7,8 @@ export type Prompt =
       kind: 'text';
       label: string;
       initialValue?: string;
+      onTab?: (value: string) => void;
+      onCancel?: () => void;
       /** Accept an empty answer. By default Enter on an empty line does nothing. */
       allowEmpty?: boolean;
       /** Called with the trimmed text when the user presses Enter. */
@@ -84,7 +86,9 @@ function TextPrompt({
     const { value, cursor } = latest.current;
 
     if (key.escape) {
-      onClose();
+      (prompt.onCancel ?? onClose)();
+    } else if (key.tab && prompt.onTab) {
+      prompt.onTab(value);
     } else if (key.return) {
       submit();
     } else if (key.leftArrow) {
@@ -126,7 +130,11 @@ function TextPrompt({
       {value.slice(0, cursor)}
       <Text inverse>{value[cursor] ?? ' '}</Text>
       {value.slice(cursor + 1)}
-      <Text dimColor> enter confirm · esc cancel</Text>
+      <Text dimColor>
+        {prompt.onTab
+          ? ' tab model · enter send · esc cancel'
+          : ' enter confirm · esc cancel'}
+      </Text>
     </Text>
   );
 }

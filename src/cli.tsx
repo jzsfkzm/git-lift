@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { render } from 'ink';
+import { preferencePath } from './models.js';
 import { App } from './app.js';
 import { errorMessage } from './error-message.js';
 import { openRepository } from './git/repository.js';
@@ -60,9 +61,12 @@ async function main(argv: string[]): Promise<number> {
 
   // The views fill the terminal, so they get a screen of their own and leave
   // the scrollback as it was. Ink ignores this without a TTY.
-  const app = render(<App repository={repository} />, {
-    alternateScreen: true,
-  });
+  const app = render(
+    <App repository={repository} modelPreferences={preferencePath()} />,
+    {
+      alternateScreen: true,
+    },
+  );
   await app.waitUntilExit();
   return 0;
 }

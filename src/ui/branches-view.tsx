@@ -54,6 +54,7 @@ export function BranchesView({
   width,
   height,
   run,
+  askModel,
   ask,
   notify,
 }: ViewProps) {
@@ -247,6 +248,20 @@ export function BranchesView({
 
   useInput(
     (input, key) => {
+      if (input === '/') {
+        askModel(
+          selectedKey === WORKTREE
+            ? 'Uncommitted changes'
+            : selectedKey
+              ? 'Commit ' +
+                selectedKey +
+                ' ' +
+                (rows[selectedRow]?.commit?.subject ?? '')
+              : 'Branches',
+          diff,
+        );
+        return;
+      }
       const moved = moveSelection(
         input,
         key,

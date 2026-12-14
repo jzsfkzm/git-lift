@@ -1,5 +1,18 @@
 import { GitError, type Git } from './run-git.js';
-import { parseStatus, type FileStatus, type RepoStatus } from './status.js';
+import {
+  hasStagedChanges,
+  parseStatus,
+  type FileStatus,
+  type RepoStatus,
+} from './status.js';
+
+export type StagedSnapshot = {
+  branch: string;
+  files: string[];
+  paths: readonly string[];
+  fingerprint: string;
+  patch: string;
+};
 
 /** Operations on the working tree and the index. */
 export type StagingOperations = {
@@ -26,8 +39,9 @@ export type StagingOperations = {
     options: { staged: boolean },
   ) => Promise<string>;
   getUncommittedDiff: (files: readonly FileStatus[]) => Promise<string>;
-  /** Commits what is staged. */
-  commit: (message: string) => Promise<void>;
+  getStagedSnapshot: (paths?: readonly string[]) => Promise<StagedSnapshot>;
+  /** Commits what is staged, optionally including reviewed working files. */
+  commit: (message: string, expected?: StagedSnapshot) => Promise<void>;
   /** Adds what is staged to the last commit, keeping its message. */
   amend: () => Promise<void>;
 };
@@ -63,7 +77,69 @@ export function createStagingOperations(git: Git): StagingOperations {
     }
   }
 
+  async function snapshot(
+    paths: readonly string[] = [],
+  ): Promise<StagedSnapshot> {
+    const status = parseStatus(
+      await git(
+        '--no-optional-locks',
+        'status',
+        '--porcelain=v2',
+        '--branch',
+        '--untracked-files=all',
+        '-z',
+      ),
+    );
+    if (status.files.some((file) => file.conflicted))
+      throw new Error('Resolve merge conflicts before committing');
+    const files = new Set(
+      status.files.filter(hasStagedChanges).map((file) => file.path),
+    );
+    const raw = await git(
+      ...DIFF,
+      '--cached',
+      '--raw',
+      '--no-abbrev',
+      '-z',
+      '--',
+    );
+    const patches = [await git(...DIFF, '--cached', '--no-textconv', '--')];
+    const hashes: string[] = [];
+    for (const path of new Set(paths)) {
+      const file = status.files.find((item) => item.path === path);
+      if (!file) throw new Error('No pending changes for ' + path);
+      if (file.worktree === '.') continue;
+      files.add(path);
+      hashes.push(
+        file.worktree === 'D'
+          ? 'deleted'
+          : await gitWithPaths('hash-object', '--no-filters', '--', path),
+      );
+      patches.push(
+        file.index === '?'
+          ? await untrackedDiff(path)
+          : await gitWithPaths(...DIFF, '--no-textconv', '--', path),
+      );
+    }
+    if (!files.size)
+      throw new Error('Nothing staged. Stage files in Staging first.');
+    const patch = patches.join('\n');
+    return {
+      branch: status.branch.head ?? 'detached HEAD',
+      files: [...files],
+      paths,
+      patch,
+      fingerprint: JSON.stringify([
+        status.branch.head,
+        status.branch.oid,
+        raw,
+        hashes,
+      ]),
+    };
+  }
+
   return {
+    getStagedSnapshot: snapshot,
     async getStatus() {
       // Reading the status must not take locks that would make a git command
       // the user runs in another terminal fail.
@@ -137,7 +213,19 @@ export function createStagingOperations(git: Git): StagingOperations {
       return sections.join('\n');
     },
 
-    async commit(message) {
+    async commit(message, expected) {
+      if (expected) {
+        const current = await snapshot(expected.paths);
+        if (
+          current.fingerprint !== expected.fingerprint ||
+          current.patch !== expected.patch
+        )
+          throw new Error(
+            'HEAD or files changed. Review them before committing.',
+          );
+        if (expected.paths.length)
+          await gitWithPaths('add', '--', ...expected.paths);
+      }
       await git('commit', '--quiet', '--message', message);
     },
 

@@ -45,6 +45,44 @@ The graph normally collapses runs of commits and stops below the oldest branch f
 
 **Stashes** lists stashes and shows their changes. Use `s` to save tracked changes, `S` to include untracked files, `a` to apply the selected stash, `p` to pop it, or `d` to drop it.
 
+## Ask a model
+
+Press `/` in Branches, Staging, or Stashes. Choose an installed CLI with ↑/↓ and press Enter. Type a question and press Enter to send it. Git Lift saves the last confirmed CLI and each CLI's model in `$XDG_CONFIG_HOME/git-lift/models.json` (normally `~/.config/git-lift/models.json`). Next time, `/` opens the prompt directly. Press Tab while typing to switch CLIs without losing your draft. In the picker, press `m` to change the version or enter an exact model ID. Git Lift reads versioned model IDs from Codex, Claude, and Gemini settings and passes the selected ID explicitly. When a built-in CLI has no known version, Enter opens the version picker first.
+
+The version picker uses the CLI's catalog where available. Claude shows suggested versioned IDs. Your account may have access to only some versions. If a catalog is unavailable, choose **Enter model ID**.
+
+Git Lift looks for `claude`, `codex`, `gemini`, `ollama`, and `llm` on your PATH. Set up authentication or download local models with the CLI first.
+
+The CLI receives your question and the patch shown in the current view, including lines outside the visible area. In Branches this is the selected commit or all uncommitted changes, including untracked files. In Staging it is just the selected file's staged or unstaged patch. In Stashes it is the selected stash. Git Lift includes up to 64,000 characters of the patch. A cloud CLI can send this content to its provider.
+
+Scroll the answer with ↑/↓ or Page Up/Down. Press `/` to ask a follow-up with the same patch and up to 32,000 characters of recent conversation. Esc cancels a running request or returns to your view. Requests time out after three minutes.
+
+### Edit files and commit
+
+Ask the model to commit staged changes from any view. When the CLI returns a commit proposal, Git Lift shows the branch, message, files, and patch. Press `y` to commit or `n` to cancel. All staged changes are included. Git Lift checks the review again before committing and runs the usual Git hooks.
+
+Every prompt runs in the repository root. CLIs with editing tools can modify files immediately. For example, ask it to fix a typo and commit the fix. The proposal can include additional files to stage in full. Cancelling leaves any edits on disk.
+
+Git Lift enables editing for Claude Code, Codex, and Gemini. Text-only CLIs can still answer questions and propose commits. Each CLI enforces its own permissions. Git Lift asks the CLI to return a proposal instead of running Git directly. A custom command has your user permissions and can make changes outside this review flow.
+
+### Other CLIs
+
+Set `GIT_LIFT_MODEL` to a JSON array containing the executable and its arguments. The command appears first in the picker. It must run without a terminal and write its answer to stdout. For example, to use a specific model via a CLI that reads stdin, run:
+
+```sh
+GIT_LIFT_MODEL='["llm","-m","my-model"]' git-lift
+```
+
+Include a standalone `{model}` argument to enable model selection for a custom CLI, for example `["my-cli","--model","{model}"]`.
+
+For a CLI that takes the prompt as an argument, use a standalone `{prompt}` placeholder:
+
+```sh
+GIT_LIFT_MODEL='["my-cli","--prompt","{prompt}"]' git-lift
+```
+
+Git Lift launches commands directly in the repository with your environment. Use an absolute path for local scripts. Custom commands run with your user permissions. Prefer stdin when possible because command arguments can appear in process listings.
+
 ## Development
 
 Run `npm run check` for type checking, linting, formatting checks, and tests. Run `npm test` to run the test suite on its own.
