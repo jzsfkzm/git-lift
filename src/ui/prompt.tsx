@@ -1,5 +1,6 @@
 import { Text, useInput, usePaste } from 'ink';
 import { useRef, useState } from 'react';
+import wrap from 'wrap-ansi';
 
 /** A question the app asks before it acts. */
 export type Prompt =
@@ -11,7 +12,7 @@ export type Prompt =
       onCancel?: () => void;
       /** Accept an empty answer. By default Enter on an empty line does nothing. */
       allowEmpty?: boolean;
-      /** Called with the trimmed text when the user presses Enter. */
+      /** Single-line answers are trimmed. Multiline answers keep indentation. */
       onSubmit: (value: string) => void;
     }
   | {
@@ -25,12 +26,17 @@ export type PromptLineProps = {
   prompt: Prompt;
   /** Called when the prompt is answered or dismissed, before its callback. */
   onClose: () => void;
+  multiline?: {
+    width: number;
+    rows: number;
+    onChange: (value: string) => void;
+  };
 };
 
-/** Renders a prompt on one line and handles the keys that answer it. */
-export function PromptLine({ prompt, onClose }: PromptLineProps) {
+/** Renders a prompt and handles the keys that answer it. */
+export function PromptLine({ prompt, onClose, multiline }: PromptLineProps) {
   return prompt.kind === 'text' ? (
-    <TextPrompt prompt={prompt} onClose={onClose} />
+    <TextPrompt prompt={prompt} onClose={onClose} multiline={multiline} />
   ) : (
     <ConfirmPrompt prompt={prompt} onClose={onClose} />
   );
@@ -45,9 +51,11 @@ type Editing = {
 function TextPrompt({
   prompt,
   onClose,
+  multiline,
 }: {
   prompt: Extract<Prompt, { kind: 'text' }>;
   onClose: () => void;
+  multiline?: PromptLineProps['multiline'];
 }) {
   const initialValue = prompt.initialValue ?? '';
   const [editing, setEditing] = useState<Editing>({
@@ -62,12 +70,19 @@ function TextPrompt({
   const update = (next: Editing) => {
     latest.current = next;
     setEditing(next);
+    multiline?.onChange(next.value);
   };
 
   const insert = (text: string) => {
     const { value, cursor } = latest.current;
-    // Whatever is typed or pasted has to stay on one line.
-    const clean = text.replace(/\s*[\r\n]+\s*/g, ' ').replace(/\p{Cc}/gu, '');
+    // Keep line breaks only in the chat composer; strip terminal controls.
+    const clean = multiline
+      ? text
+          .replace(/\r\n?/g, '\n')
+          .replace(/\p{Cc}/gu, (character) =>
+            character === '\n' ? '\n' : character === '\t' ? '  ' : '',
+          )
+      : text.replace(/\s*[\r\n]+\s*/g, ' ').replace(/\p{Cc}/gu, '');
     update({
       value: value.slice(0, cursor) + clean + value.slice(cursor),
       cursor: cursor + clean.length,
@@ -75,10 +90,10 @@ function TextPrompt({
   };
 
   const submit = () => {
-    const answer = latest.current.value.trim();
-    if (answer || prompt.allowEmpty) {
+    const answer = latest.current.value;
+    if (answer.trim() || prompt.allowEmpty) {
       onClose();
-      prompt.onSubmit(answer);
+      prompt.onSubmit(multiline ? answer : answer.trim());
     }
   };
 
@@ -89,12 +104,36 @@ function TextPrompt({
       (prompt.onCancel ?? onClose)();
     } else if (key.tab && prompt.onTab) {
       prompt.onTab(value);
+    } else if (
+      multiline &&
+      ((key.return && (key.meta || key.shift)) || (key.ctrl && input === 'j'))
+    ) {
+      insert('\n');
     } else if (key.return) {
       submit();
     } else if (key.leftArrow) {
       update({ value, cursor: Math.max(0, cursor - 1) });
     } else if (key.rightArrow) {
       update({ value, cursor: Math.min(value.length, cursor + 1) });
+    } else if (multiline && (key.upArrow || key.downArrow)) {
+      const start = value.lastIndexOf('\n', cursor - 1) + 1;
+      const column = cursor - start;
+      if (key.upArrow && start > 0) {
+        const previous = value.lastIndexOf('\n', start - 2) + 1;
+        update({ value, cursor: Math.min(previous + column, start - 1) });
+      } else if (key.downArrow) {
+        const end = value.indexOf('\n', cursor);
+        if (end !== -1) {
+          const next = value.indexOf('\n', end + 1);
+          update({
+            value,
+            cursor: Math.min(
+              end + 1 + column,
+              next === -1 ? value.length : next,
+            ),
+          });
+        }
+      }
     } else if (key.home || (key.ctrl && input === 'a')) {
       update({ value, cursor: 0 });
     } else if (key.end || (key.ctrl && input === 'e')) {
@@ -112,6 +151,10 @@ function TextPrompt({
     } else if (input && !key.ctrl && !key.meta && !key.tab) {
       // Keys typed while the app was busy arrive together, as one string.
       // An Enter among them still ends the answer.
+      if (multiline && input.includes('\n') && !input.includes('\r')) {
+        insert(input);
+        return;
+      }
       const [text = '', ...rest] = input.split(/[\r\n]/);
       insert(text);
       if (rest.length > 0) {
@@ -123,6 +166,39 @@ function TextPrompt({
   usePaste(insert);
 
   const { value, cursor } = editing;
+
+  if (multiline) {
+    const columns = Math.max(1, multiline.width);
+    const before = value.slice(0, cursor);
+    const caret = value[cursor] === '\n' ? ' ' : (value[cursor] ?? ' ');
+    const display =
+      before +
+      '\u001b[7m' +
+      caret +
+      '\u001b[27m' +
+      value.slice(cursor + (value[cursor] === '\n' ? 0 : 1));
+    const lines = wrap(display, columns, {
+      hard: true,
+      wordWrap: false,
+      trim: false,
+    }).split('\n');
+    const row =
+      wrap(before + ' ', columns, {
+        hard: true,
+        wordWrap: false,
+        trim: false,
+      }).split('\n').length - 1;
+    const start = Math.max(0, row - multiline.rows + 1);
+    return (
+      <>
+        {lines.slice(start, start + multiline.rows).map((line, index) => (
+          <Text key={index} wrap="truncate-end">
+            {line || ' '}
+          </Text>
+        ))}
+      </>
+    );
+  }
 
   return (
     <Text wrap="truncate-start">

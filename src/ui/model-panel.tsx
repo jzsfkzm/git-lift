@@ -99,7 +99,20 @@ export function ModelPanel({
   const request = useRef<AbortController | null>(null);
   const history = useRef('');
   useEffect(() => () => request.current?.abort(), []);
-  const bodyHeight = Math.max(1, height - PANE_CHROME_ROWS - 1);
+  const inputRows = Math.min(
+    Math.max(1, Math.floor(height / 2) - PANE_CHROME_ROWS - 1),
+    wrap(draft + ' ', Math.max(1, width - 4), {
+      hard: true,
+      wordWrap: false,
+      trim: false,
+    }).split('\n').length,
+  );
+  const inputHeight =
+    editing === 'question' ? inputRows + PANE_CHROME_ROWS + 1 : 1;
+  const bodyHeight = Math.max(
+    1,
+    height - PANE_CHROME_ROWS - inputHeight - Number(busy),
+  );
   const content = proposal
     ? [
         'Commit to ' + proposal.snapshot.branch + '?',
@@ -109,7 +122,7 @@ export function ModelPanel({
         proposal.snapshot.patch,
       ].join('\n')
     : question && !switching
-      ? answer + (failure ? '\n' + failure : '')
+      ? 'You:\n' + question + '\n\n' + answer + (failure ? '\n' + failure : '')
       : (editing === 'question'
           ? ''
           : choices
@@ -249,11 +262,11 @@ export function ModelPanel({
           proposal
             ? 'Review commit'
             : question && !switching
-              ? label + ' · ' + question
+              ? label
               : 'Ask a model · ' + label
         }
         width={width}
-        height={height - 1}
+        height={height - inputHeight}
         isFocused
       >
         {lines
@@ -263,33 +276,51 @@ export function ModelPanel({
               {line || ' '}
             </Text>
           ))}
+        {busy && <Text color="yellow">Working…</Text>}
       </Pane>
-      {editing ? (
+      {editing === 'question' ? (
+        <Pane
+          title={'Ask ' + label + ':'}
+          width={width}
+          height={inputHeight}
+          isFocused
+        >
+          <PromptLine
+            key={editing}
+            onClose={() => setEditing(undefined)}
+            multiline={{
+              width: width - 4,
+              rows: inputRows,
+              onChange: setDraft,
+            }}
+            prompt={{
+              kind: 'text',
+              label: 'Ask ' + label,
+              initialValue: draft,
+              onTab: (value) => {
+                setDraft(value);
+                setSwitching(true);
+                setEditing(undefined);
+              },
+              onCancel: question ? () => setEditing(undefined) : close,
+              onSubmit: submit,
+            }}
+          />
+          <Text dimColor wrap="truncate-end">
+            enter send · alt+enter / ctrl+j newline · tab model · esc cancel
+          </Text>
+        </Pane>
+      ) : editing === 'model' ? (
         <PromptLine
           key={editing}
           onClose={() => setEditing(undefined)}
-          prompt={
-            editing === 'model'
-              ? {
-                  kind: 'text',
-                  label: 'Model',
-                  initialValue: model,
+          prompt={{
+            kind: 'text',
+            label: 'Model',
+            initialValue: model,
 
-                  onSubmit: choose,
-                }
-              : {
-                  kind: 'text',
-                  label: 'Ask ' + label,
-                  initialValue: draft,
-                  onTab: (value) => {
-                    setDraft(value);
-                    setSwitching(true);
-                    setEditing(undefined);
-                  },
-                  onCancel: question ? () => setEditing(undefined) : close,
-                  onSubmit: submit,
-                }
-          }
+            onSubmit: choose,
+          }}
         />
       ) : (
         <Text wrap="truncate-end">
@@ -297,7 +328,7 @@ export function ModelPanel({
             ? 'y commit · n cancel · ↑/↓ scroll'
             : question && !switching
               ? busy
-                ? 'Working… · esc cancel'
+                ? 'esc cancel'
                 : '/ follow up · ↑/↓ scroll · esc back'
               : '↑/↓ CLI · enter ask' +
                 (provider.modelFlag || provider.needsModel

@@ -112,7 +112,7 @@ describe('text prompt', () => {
   it('keeps pasted text on one line', async () => {
     const { press, onSubmit } = open();
 
-    await press('\u001B[200~first line\n  second line\u001B[201~');
+    await press('\u001B[200~  first line\n  second line\u001B[201~');
     await press(keys.enter);
 
     await waitFor(() => {
@@ -138,6 +138,50 @@ describe('text prompt', () => {
     await press(keys.enter);
 
     expect(onSubmit).toHaveBeenCalledWith('quick');
+  });
+});
+
+describe('multiline prompt', () => {
+  it('preserves pasted paragraphs and inserts newlines without submitting', async () => {
+    const onSubmit = jest.fn<(value: string) => void>();
+    const ui = renderUi(
+      <PromptLine
+        prompt={{ kind: 'text', label: 'Ask', onSubmit }}
+        onClose={() => undefined}
+        multiline={{ width: 20, rows: 4, onChange: () => undefined }}
+      />,
+    );
+    await ui.press('\u001b[200~  first line\r\nsecond line\u001b[201~');
+    await ui.press('\u000a');
+    await ui.type('third line');
+    await waitFor(() =>
+      expect(ui.screen()).toContain('first line\nsecond line\nthird line'),
+    );
+    expect(onSubmit).not.toHaveBeenCalled();
+    await ui.press(keys.enter);
+    expect(onSubmit).toHaveBeenCalledWith(
+      '  first line\nsecond line\nthird line',
+    );
+  });
+
+  it('keeps the cursor visible when a long draft wraps beyond the available rows', async () => {
+    const onSubmit = jest.fn<(value: string) => void>();
+    const ui = renderUi(
+      <PromptLine
+        prompt={{ kind: 'text', label: 'Ask', onSubmit }}
+        onClose={() => undefined}
+        multiline={{ width: 10, rows: 2, onChange: () => undefined }}
+      />,
+    );
+    await ui.type('111111111122222222223333333333tail');
+    await waitFor(() => expect(ui.screen()).toBe('3333333333\ntail '));
+    await ui.press(keys.ctrlA);
+    await waitFor(() => expect(ui.screen()).toBe('1111111111\n2222222222'));
+    await ui.type('!');
+    await ui.press(keys.enter);
+    expect(onSubmit).toHaveBeenCalledWith(
+      '!111111111122222222223333333333tail',
+    );
   });
 });
 

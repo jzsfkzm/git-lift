@@ -232,6 +232,48 @@ describe('App', () => {
     }
   });
 
+  it('grows a boxed draft and wraps the whole submitted question', async () => {
+    await createRepo();
+    const env = jest.replaceProperty(process, 'env', {
+      ...process.env,
+      GIT_LIFT_MODEL: JSON.stringify([
+        process.execPath,
+        '-e',
+        "setTimeout(() => console.log('received'), 400)",
+      ]),
+    });
+    try {
+      const ui = await renderApp(repo, undefined, { columns: 60 });
+      await waitFor(() => expect(ui.pane('Diff')).toContain('+one'));
+      await ui.press('/', keys.enter);
+      await waitFor(() => expect(ui.screen()).toContain('Ask Custom'));
+      expect(ui.screen()).toContain('╭─ Ask Custom');
+      const initialRows = ui.pane('Ask Custom').length;
+      const question =
+        'Please explain these changes in detail. '.repeat(3) +
+        'END OF QUESTION';
+      await ui.type(question);
+      await waitFor(() => {
+        expect(ui.pane('Ask Custom').length).toBeGreaterThan(initialRows);
+        expect(ui.pane('Ask Custom').join('\n')).toContain('END OF QUESTION');
+      });
+      await ui.press(keys.enter);
+      await waitFor(() => {
+        expect(ui.pane('Custom')).toContain('Working…');
+        expect(ui.screen().match(/Working…/g)).toHaveLength(1);
+      });
+      await waitFor(() => {
+        expect(ui.screen()).not.toContain('Working…');
+        const conversation = ui.pane('Custom').join('\n');
+        expect(conversation).toContain('You:');
+        expect(conversation.replace(/\s+/g, ' ')).toContain(question);
+        expect(conversation).toContain('received');
+      });
+    } finally {
+      env.restore();
+    }
+  });
+
   it('asks a CLI about just the selected patch and restores the file after follow-up', async () => {
     await createRepo();
     await repo.write('file.txt', 'private other file\n');

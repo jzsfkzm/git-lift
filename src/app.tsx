@@ -209,7 +209,7 @@ export function App({ repository, initialView, modelPreferences }: AppProps) {
               setPrompt(undefined);
             }}
           />
-        ) : busy ? (
+        ) : busy && !panel ? (
           <Text color="yellow">Working…</Text>
         ) : (
           messageLines.map((line, index) => (

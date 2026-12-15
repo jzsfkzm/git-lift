@@ -65,6 +65,8 @@ The CLI receives your question and the patch shown in the current view, includin
 
 The selected patch can be only part of the repository's changes. For a focused review, select the file or commit first, then ask a question such as “explain this change” or “check this patch for bugs.” Follow-up questions keep the original selection snapshot; return to a view and start a new question to supply a different patch.
 
+The question box grows as you type and wraps long text. Press Enter to send, or Alt+Enter or Ctrl+J to insert a newline. Pasted text keeps its line breaks. Long questions wrap in the conversation above and can be scrolled in full.
+
 Scroll the answer with ↑/↓ or Page Up/Down. Press `/` to ask a follow-up with the same patch and up to 32,000 characters of recent conversation. Esc cancels a running request or returns to your view. Requests time out after three minutes.
 
 ### Edit files and commit
