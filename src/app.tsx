@@ -7,6 +7,7 @@ import {
 import { errorMessage } from './error-message.js';
 import type { ModelContext } from './model-prompt.js';
 import { ModelPanel } from './ui/model-panel.js';
+import { Working } from './ui/working.js';
 import type { ViewProps } from './ui/view.js';
 import path from 'node:path';
 import { Box, Text, useApp, useInput, useStdin, useWindowSize } from 'ink';
@@ -210,7 +211,7 @@ export function App({ repository, initialView, modelPreferences }: AppProps) {
             }}
           />
         ) : busy && !panel ? (
-          <Text color="yellow">Working…</Text>
+          <Working />
         ) : (
           messageLines.map((line, index) => (
             <Text

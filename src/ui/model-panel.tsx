@@ -10,6 +10,7 @@ import { Pane, PANE_CHROME_ROWS } from './pane.js';
 import { PromptLine } from './prompt.js';
 import { scrollWindow } from './scroll-window.js';
 import { useScroll } from './use-scroll.js';
+import { Working } from './working.js';
 
 import {
   contextLimit,
@@ -276,7 +277,13 @@ export function ModelPanel({
               {line || ' '}
             </Text>
           ))}
-        {busy && <Text color="yellow">Working…</Text>}
+        {busy && (
+          <Working
+            label={
+              /\S[^\n]*\n/.test(answer) ? 'Working...' : 'Waiting for model...'
+            }
+          />
+        )}
       </Pane>
       {editing === 'question' ? (
         <Pane

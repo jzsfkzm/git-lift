@@ -414,12 +414,12 @@ describe('StagingView', () => {
       expect(stage).toHaveBeenCalledTimes(1);
       expect(stageAll).not.toHaveBeenCalled();
       await waitFor(() => {
-        expect(ui.screen()).toContain('Working…');
+        expect(ui.screen()).toContain('Working...');
       });
 
       finish();
       await waitFor(() => {
-        expect(ui.screen()).not.toContain('Working…');
+        expect(ui.screen()).not.toContain('Working...');
       });
     });
   });

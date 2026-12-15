@@ -239,7 +239,7 @@ describe('App', () => {
       GIT_LIFT_MODEL: JSON.stringify([
         process.execPath,
         '-e',
-        "setTimeout(() => console.log('received'), 400)",
+        "setTimeout(() => console.log('I will explain the selected changes.'), 400); setTimeout(() => console.log('received'), 1200)",
       ]),
     });
     try {
@@ -259,11 +259,18 @@ describe('App', () => {
       });
       await ui.press(keys.enter);
       await waitFor(() => {
-        expect(ui.pane('Custom')).toContain('Working…');
-        expect(ui.screen().match(/Working…/g)).toHaveLength(1);
+        expect(ui.pane('Custom')).toContain('Waiting for model... 0:00');
+        expect(ui.screen()).not.toContain('Working...');
       });
       await waitFor(() => {
-        expect(ui.screen()).not.toContain('Working…');
+        expect(ui.pane('Custom')).toContain(
+          'I will explain the selected changes.',
+        );
+        expect(ui.pane('Custom').join('\n')).toMatch(/Working\.\.\. \d+:\d{2}/);
+        expect(ui.screen().match(/Working\.\.\./g)).toHaveLength(1);
+      });
+      await waitFor(() => {
+        expect(ui.screen()).not.toContain('Working...');
         const conversation = ui.pane('Custom').join('\n');
         expect(conversation).toContain('You:');
         expect(conversation.replace(/\s+/g, ' ')).toContain(question);
