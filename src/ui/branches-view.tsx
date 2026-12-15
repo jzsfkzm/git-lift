@@ -310,6 +310,7 @@ export function BranchesView({
                 (rows[selectedRow]?.commit?.subject ?? '')
               : 'Branches',
           diff,
+          branch?.name,
         );
         return;
       }

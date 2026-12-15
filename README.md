@@ -57,7 +57,13 @@ The version picker uses the CLI's catalog where available. Claude shows suggeste
 
 Git Lift looks for `claude`, `codex`, `gemini`, `ollama`, and `llm` on your PATH. Set up authentication or download local models with the CLI first.
 
+Git Lift includes the active view, checkout, and selection with each question. For example, “rebase foo to bar” means replaying `foo` on top of `bar`. The assistant explains rebases and directs you to the Branches view for pushes.
+
+Use branch names when asking about history. “Current branch” means the checked-out branch; “selected branch” means the highlighted local branch. Selecting a branch or commit only changes what you are reviewing. A rebase rewrites the branch being replayed and leaves the destination branch in place, so take care when its commits have already been shared.
+
 The CLI receives your question and the patch shown in the current view, including lines outside the visible area. In Branches this is the selected commit or all uncommitted changes, including untracked files. In Staging it is just the selected file's staged or unstaged patch. In Stashes it is the selected stash. Git Lift includes up to 64,000 characters of the patch. A cloud CLI can send this content to its provider.
+
+The selected patch can be only part of the repository's changes. For a focused review, select the file or commit first, then ask a question such as “explain this change” or “check this patch for bugs.” Follow-up questions keep the original selection snapshot; return to a view and start a new question to supply a different patch.
 
 Scroll the answer with ↑/↓ or Page Up/Down. Press `/` to ask a follow-up with the same patch and up to 32,000 characters of recent conversation. Esc cancels a running request or returns to your view. Requests time out after three minutes.
 

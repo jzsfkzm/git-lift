@@ -202,6 +202,36 @@ describe('App', () => {
     }
   });
 
+  it('distinguishes the selected branch from the checkout in model requests', async () => {
+    await createRepo();
+    await repo.git('switch', '-c', 'topic');
+    await repo.write('file.txt', 'topic work');
+    await repo.commitAll('topic work');
+    await repo.git('switch', 'main');
+    const ui = await renderApp(repo);
+    await waitFor(() => expect(ui.pane('Diff')).toContain('+one'));
+    await ui.press(keys.up);
+    await waitFor(() => expect(ui.pane('Diff')).toContain('+topic work'));
+    const env = jest.replaceProperty(process, 'env', {
+      ...process.env,
+      GIT_LIFT_MODEL: JSON.stringify([
+        process.execPath,
+        '-e',
+        "const s=require('fs').readFileSync(0,'utf8');const selection=JSON.parse(s.split('Git Lift selection: ')[1].split('\\n')[0]);console.log([selection.view,selection.checkout.head,selection.selectedBranch].join(' / '))",
+      ]),
+    });
+    try {
+      await ui.press('/', keys.enter);
+      await ui.type('lets rebase topic to main');
+      await ui.press(keys.enter);
+      await waitFor(() =>
+        expect(ui.screen()).toContain('branches / main / topic'),
+      );
+    } finally {
+      env.restore();
+    }
+  });
+
   it('asks a CLI about just the selected patch and restores the file after follow-up', async () => {
     await createRepo();
     await repo.write('file.txt', 'private other file\n');

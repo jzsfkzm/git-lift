@@ -5,7 +5,8 @@ import {
   type Provider,
 } from './models.js';
 import { errorMessage } from './error-message.js';
-import { ModelPanel, type ModelContext } from './ui/model-panel.js';
+import type { ModelContext } from './model-prompt.js';
+import { ModelPanel } from './ui/model-panel.js';
 import type { ViewProps } from './ui/view.js';
 import path from 'node:path';
 import { Box, Text, useApp, useInput, useStdin, useWindowSize } from 'ink';
@@ -63,7 +64,7 @@ export function App({ repository, initialView, modelPreferences }: AppProps) {
     context: ModelContext;
     choices: Provider[];
   }>();
-  const askModel: ViewProps['askModel'] = (title, diff) => {
+  const askModel: ViewProps['askModel'] = (title, diff, selectedBranch) => {
     try {
       if (busy) throw new Error('Wait for the current operation to finish');
       if (diff.isLoading || status.isLoading)
@@ -74,7 +75,16 @@ export function App({ repository, initialView, modelPreferences }: AppProps) {
         throw new Error(
           'No model CLI found. Install Claude Code, Codex, Gemini, Ollama or llm, or set GIT_LIFT_MODEL.',
         );
-      setPanel({ context: { title, patch: diff.value ?? '' }, choices });
+      setPanel({
+        context: {
+          title,
+          patch: diff.value ?? '',
+          view: viewId ?? 'branches',
+          checkout: status.value?.branch,
+          selectedBranch,
+        },
+        choices,
+      });
     } catch (error) {
       notify({ kind: 'error', text: errorMessage(error) });
     }
