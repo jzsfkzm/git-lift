@@ -18,6 +18,7 @@ export type Provider = {
   configuredModel?: string;
   modelFlag?: string;
   needsModel?: boolean;
+  outputFormat?: 'codex' | 'claude';
 };
 
 const presets: Provider[] = [
@@ -25,6 +26,9 @@ const presets: Provider[] = [
     name: 'Claude',
     args: [
       '-p',
+      '--output-format',
+      'stream-json',
+      '--verbose',
       '--no-session-persistence',
       '--permission-mode',
       'acceptEdits',
@@ -32,12 +36,14 @@ const presets: Provider[] = [
       'Read,Glob,Grep,Edit,Write',
     ],
     command: 'claude',
+    outputFormat: 'claude',
     modelFlag: '--model',
   },
   {
     name: 'Codex',
-    args: ['exec', '--ephemeral', '--sandbox', 'workspace-write'],
+    args: ['exec', '--ephemeral', '--sandbox', 'workspace-write', '--json'],
     command: 'codex',
+    outputFormat: 'codex',
     modelFlag: '--model',
   },
   {
@@ -168,6 +174,50 @@ export function cleanOutput(text: string) {
     .replace(/\p{Cc}/gu, (c) => (c === '\n' || c === '\t' ? c : ''));
 }
 
+// Read only assistant messages. Tool results and reasoning are not replies.
+function streamedText(line: string, format: Provider['outputFormat']): string {
+  const event: unknown = JSON.parse(line);
+  if (!event || typeof event !== 'object' || !('type' in event)) return '';
+  if (
+    format === 'codex' &&
+    event.type === 'item.completed' &&
+    'item' in event
+  ) {
+    const item = event.item;
+    if (
+      item &&
+      typeof item === 'object' &&
+      'type' in item &&
+      item.type === 'agent_message' &&
+      'text' in item &&
+      typeof item.text === 'string'
+    )
+      return item.text;
+  }
+  if (format === 'claude' && event.type === 'assistant' && 'message' in event) {
+    const message = event.message;
+    if (
+      message &&
+      typeof message === 'object' &&
+      'content' in message &&
+      Array.isArray(message.content)
+    )
+      return message.content
+        .flatMap((block: unknown) =>
+          block &&
+          typeof block === 'object' &&
+          'type' in block &&
+          block.type === 'text' &&
+          'text' in block &&
+          typeof block.text === 'string'
+            ? [block.text]
+            : [],
+        )
+        .join('\n');
+  }
+  return '';
+}
+
 export async function runModel(
   provider: Provider,
   model: string,
@@ -195,6 +245,26 @@ export async function runModel(
     );
     let output = '';
     let error = '';
+    let pending = '';
+    function receive(chunk: string) {
+      if (!provider.outputFormat) {
+        output += chunk;
+      } else {
+        pending += chunk;
+        let newline: number;
+        while ((newline = pending.indexOf('\n')) !== -1) {
+          const line = pending.slice(0, newline);
+          pending = pending.slice(newline + 1);
+          if (!line.trim()) continue;
+          const text = streamedText(line, provider.outputFormat);
+          if (text) output += (output ? '\n\n' : '') + text;
+        }
+      }
+      if (output.length > 256000 || pending.length > 256000) {
+        throw new Error('Model response exceeded 256,000 characters');
+      }
+      if (output) update(cleanOutput(output));
+    }
     function stop() {
       if (child.pid) {
         try {
@@ -208,13 +278,12 @@ export async function runModel(
     signal.addEventListener('abort', stop, { once: true });
     child.on('error', fail);
     child.stdout.setEncoding('utf8').on('data', (chunk: string) => {
-      output += chunk;
-      if (output.length > 256000) {
-        fail(new Error('Model response exceeded 256,000 characters'));
+      try {
+        receive(chunk);
+      } catch (error) {
+        fail(error instanceof Error ? error : new Error(String(error)));
         stop();
-        return;
       }
-      update(cleanOutput(output));
     });
     child.stderr.setEncoding('utf8').on('data', (chunk: string) => {
       error = (error + chunk).slice(-4096);
@@ -225,6 +294,14 @@ export async function runModel(
     child.stdin.end(args.includes('{prompt}') ? '' : input + '\n');
     child.once('close', (code) => {
       signal.removeEventListener('abort', stop);
+      if (pending.trim()) {
+        try {
+          receive('\n');
+        } catch (error) {
+          fail(error instanceof Error ? error : new Error(String(error)));
+          return;
+        }
+      }
       if (code !== 0 || !output.trim())
         fail(
           new Error(
