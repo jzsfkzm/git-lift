@@ -716,6 +716,34 @@ describe('BranchesView', () => {
     });
   });
 
+  it('confirms pushing a selected branch without checking it out and sets its upstream', async () => {
+    await createBranches();
+    const remote = await createTempRepo();
+    others.push(remote);
+    await repo.git('remote', 'add', 'origin', remote.dir);
+    const ui = await open();
+    await ui.press(keys.up, 'p');
+    await waitFor(() =>
+      expect(ui.screen()).toContain(
+        'Push topic to origin/topic and set upstream?',
+      ),
+    );
+    await ui.press('n');
+    await waitFor(() => expect(ui.screen()).not.toContain('Push topic'));
+    expect(await remote.git('branch', '--list', 'topic')).toBe('');
+    await ui.press('p', 'y');
+    await waitFor(() =>
+      expect(ui.screen()).toContain('Pushed topic to origin/topic'),
+    );
+    expect(await remote.git('rev-parse', 'topic')).toBe(
+      await repo.git('rev-parse', 'topic'),
+    );
+    expect(
+      (await repo.git('rev-parse', '--abbrev-ref', 'topic@{u}')).trim(),
+    ).toBe('origin/topic');
+    expect(await currentBranch()).toBe('main');
+  });
+
   describe('checking out', () => {
     it('checks out the selected branch with enter', async () => {
       await createBranches();

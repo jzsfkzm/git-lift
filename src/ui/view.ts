@@ -1,3 +1,5 @@
+import type { Branch } from '../git/branches.js';
+import type { PushTarget } from '../git/remotes.js';
 import type { Repository } from '../git/repository.js';
 import type { RepoStatus } from '../git/status.js';
 import type { Prompt } from './prompt.js';
@@ -5,6 +7,7 @@ import type { Message } from './use-operations.js';
 
 /** What the app gives to whichever view is on screen. */
 export type ViewProps = {
+  push: (branch: Branch, target: PushTarget) => void;
   askModel: (
     title: string,
     diff: { value?: string; error?: string; isLoading: boolean },

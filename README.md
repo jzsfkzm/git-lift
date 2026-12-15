@@ -35,6 +35,10 @@ The bottom of the screen shows the available actions for the current view. Destr
 
 **Branches** shows local branches alongside a graph of their history. The graph includes tracked remote branches and remote default branches; `h` toggles all remote branches, and `c` toggles the full commit history. Select a local branch and press Enter to check it out, `n` to create a branch from it, `R` to rename it, `d` to delete it, or `m` to merge it into the current branch. `D` forces deletion after confirmation. A branch whose upstream was deleted is marked `(remote gone)`.
 
+Press `p` in the branch list to push the selected branch without checking it out. Review the destination and press `y` to push or `n` to cancel. Git Lift uses the tracked remote branch. For a first push, choose a remote if there are several. Git Lift pushes to the same branch name and sets its upstream. Pushes never force updates.
+
+An existing upstream can have a different name: if local `topic` tracks `origin/review`, pushing `topic` updates `review` on `origin`. A push publishes commits; it does not include staged or unstaged changes. If Git rejects the push because the remote has diverged, review and reconcile the histories before trying again.
+
 Use the left and right arrows to move between the branch list, commit graph, and diff. In the graph, up and down select individual commits and the Diff pane shows the selected commit's patch. The graph expands while navigating commits. In the Diff pane, up and down scroll the patch; `J`/`K` and Page Down/Page Up also scroll it when the graph or Diff pane is focused. Merge commits are compared with their first parent.
 
 When you have **Uncommitted changes**, they appear above the commits in the graph. Select that row to review staged, unstaged, and untracked changes together in the Diff pane.

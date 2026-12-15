@@ -81,7 +81,7 @@ describe('sourceOf', () => {
   });
 });
 
-describe('getStaleBranches', () => {
+describe('remote operations', () => {
   let origin: TempRepo;
   let clone: TempRepo;
   const others: TempRepo[] = [];
@@ -118,6 +118,37 @@ describe('getStaleBranches', () => {
     // Git runs this in a shell, with the host and the command after it.
     await clone.git('config', 'core.sshCommand', 'sleep 30 #');
   }
+
+  it('pushes to a differently named upstream and rejects a non-fast-forward', async () => {
+    await createClone();
+    await clone.git(
+      'switch',
+      '--quiet',
+      '-c',
+      'local',
+      '--track',
+      'origin/topic',
+    );
+    await clone.write('change', 'first');
+    await clone.commitAll('first push');
+    const repository = await openRepository(clone.dir);
+    const branch = (await repository.getBranches()).find((b) => b.current)!;
+    const target = (await repository.getPushInfo()).upstreams.get(branch.ref)!;
+    expect(target).toEqual({
+      remote: 'origin',
+      ref: 'refs/heads/topic',
+      setUpstream: false,
+    });
+    const signal = AbortSignal.timeout(10000);
+    await repository.pushBranch(branch, target, signal);
+    expect((await origin.git('rev-parse', 'topic')).trim()).toBe(branch.oid);
+    await clone.git('reset', '--hard', 'HEAD~1');
+    const older = (await repository.getBranches()).find((b) => b.current)!;
+    await expect(
+      repository.pushBranch(older, target, signal),
+    ).rejects.toThrow();
+    expect((await origin.git('rev-parse', 'topic')).trim()).toBe(branch.oid);
+  });
 
   it('finds nothing without a remote', async () => {
     origin = await createTempRepo();

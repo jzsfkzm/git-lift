@@ -9,7 +9,7 @@ import { ModelPanel, type ModelContext } from './ui/model-panel.js';
 import type { ViewProps } from './ui/view.js';
 import path from 'node:path';
 import { Box, Text, useApp, useInput, useStdin, useWindowSize } from 'ink';
-import { Activity, useCallback, useState } from 'react';
+import { Activity, useCallback, useEffect, useRef, useState } from 'react';
 import type { Repository } from './git/repository.js';
 import type { BranchInfo } from './git/status.js';
 import { PromptLine, type Prompt } from './ui/prompt.js';
@@ -84,6 +84,28 @@ export function App({ repository, initialView, modelPreferences }: AppProps) {
   const status = useLoader(loadStatus, revision);
 
   const [remoteRequest, setRemoteRequest] = useState(0);
+  const pushing = useRef<AbortController | null>(null);
+  useEffect(() => () => pushing.current?.abort(), []);
+  const push: ViewProps['push'] = (branch, target) => {
+    run(
+      async () => {
+        const controller = new AbortController();
+        pushing.current = controller;
+        try {
+          await repository.pushBranch(branch, target, controller.signal);
+          setRemoteRequest((count) => count + 1);
+        } finally {
+          pushing.current = null;
+        }
+      },
+      'Pushed ' +
+        branch.name +
+        ' to ' +
+        target.remote +
+        '/' +
+        target.ref.slice('refs/heads/'.length),
+    );
+  };
   const staleBranches = useStaleBranches(repository, remoteRequest, notify);
 
   useInput(
@@ -160,6 +182,7 @@ export function App({ repository, initialView, modelPreferences }: AppProps) {
               width={columns}
               height={viewHeight}
               run={run}
+              push={push}
               askModel={askModel}
               ask={setPrompt}
               notify={notify}

@@ -19,7 +19,7 @@ import { useScroll } from './use-scroll.js';
 import type { ViewProps } from './view.js';
 
 export const BRANCHES_HINTS =
-  '←/→ pane · enter checkout · h all · n new · R rename · d/D delete · m merge';
+  '←/→ pane · enter checkout · p push · h all · n new · R rename · d/D delete · m merge';
 
 /** Commits the graph goes back. Older ones only matter in ancient branches. */
 const GRAPH_LIMIT = 500;
@@ -54,6 +54,7 @@ export function BranchesView({
   width,
   height,
   run,
+  push,
   askModel,
   ask,
   notify,
@@ -68,6 +69,56 @@ export function BranchesView({
     branch: string | undefined;
     key: string;
   }>();
+
+  const pushInfo = useLoader(repository.getPushInfo, revision);
+  function askPush(local: Branch) {
+    const info = pushInfo.value;
+    if (!info || pushInfo.isLoading || !info.remotes.length) {
+      notify({
+        kind: 'error',
+        text:
+          pushInfo.error ??
+          (pushInfo.isLoading
+            ? 'Loading remotes…'
+            : 'No Git remote configured'),
+      });
+      return;
+    }
+    const upstream = info.upstreams.get(local.ref);
+    function confirm(remote: string) {
+      const target = upstream ?? {
+        remote,
+        ref: local.ref,
+        setUpstream: !local.upstream,
+      };
+      const name = target.ref.slice('refs/heads/'.length);
+      ask({
+        kind: 'confirm',
+        question:
+          'Push ' +
+          local.name +
+          ' to ' +
+          remote +
+          '/' +
+          name +
+          (target.setUpstream ? ' and set upstream' : '') +
+          '?',
+        onConfirm: () => push(local, target),
+      });
+    }
+    if (upstream) confirm(upstream.remote);
+    else if (info.remotes.length === 1) confirm(info.remotes[0]!);
+    else
+      ask({
+        kind: 'text',
+        label: 'Remote (' + info.remotes.join(', ') + ')',
+        initialValue: info.remotes.includes('origin') ? 'origin' : '',
+        onSubmit: (remote) => {
+          if (info.remotes.includes(remote)) confirm(remote);
+          else notify({ kind: 'error', text: 'Unknown remote: ' + remote });
+        },
+      });
+  }
 
   const loadBranches = useCallback(
     () => repository.getBranches(),
@@ -298,6 +349,8 @@ export function BranchesView({
         setCollapsed(!isCollapsed);
       } else if (!branch || focus !== 'branches') {
         // Every other key acts on the selected branch.
+      } else if (input === 'p') {
+        askPush(branch);
       } else if (key.return) {
         if (branch.current) {
           notify({ kind: 'info', text: `Already on ${branch.name}` });

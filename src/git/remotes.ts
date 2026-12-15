@@ -15,7 +15,19 @@ export type StaleBranches = {
 };
 
 /** Operations that talk to the remotes. */
+export type PushTarget = { remote: string; ref: string; setUpstream: boolean };
+
 export type RemoteOperations = {
+  /** Local configuration only. Remote names and branch names can contain slashes. */
+  getPushInfo: () => Promise<{
+    remotes: string[];
+    upstreams: Map<string, PushTarget>;
+  }>;
+  pushBranch: (
+    branch: { ref: string; oid: string },
+    target: PushTarget,
+    signal: AbortSignal,
+  ) => Promise<void>;
   /**
    * Asks every remote which branches it has, and finds the remote branches
    * of this repository that are no longer among them: the ones that
@@ -92,6 +104,56 @@ export function createRemoteOperations(
   }
 
   return {
+    async getPushInfo() {
+      const remotes = linesOf(await git('remote'));
+      const upstreams = new Map<string, PushTarget>();
+      if (remotes.length) {
+        const output = await git(
+          'for-each-ref',
+          '--format=%(refname)%00%(upstream:remotename)%00%(upstream:remoteref)',
+          'refs/heads',
+        );
+        for (const row of linesOf(output)) {
+          const [local, remote, ref] = row.split('\0');
+          if (local && remote && remote !== '.' && ref)
+            upstreams.set(local, { remote, ref, setUpstream: false });
+        }
+      }
+      return { remotes, upstreams };
+    },
+
+    async pushBranch(branch, target, signal) {
+      const { remote, ref, setUpstream } = target;
+      if (
+        !branch.ref.startsWith('refs/heads/') ||
+        !ref.startsWith('refs/heads/')
+      )
+        throw new Error('Can only push local branches to remote branches');
+      if (!linesOf(await git('remote')).includes(remote))
+        throw new Error('Unknown remote: ' + remote);
+      const tip = (await git('rev-parse', '--verify', branch.ref)).trim();
+      if (tip !== branch.oid)
+        throw new Error('The branch moved. Refresh before pushing.');
+      const timeout = AbortSignal.timeout(60000);
+      try {
+        await gitUntil(AbortSignal.any([signal, timeout]))(
+          'push',
+          '--no-follow-tags',
+          '--recurse-submodules=no',
+          ...(setUpstream ? ['--set-upstream'] : []),
+          '--',
+          remote,
+          branch.ref + ':' + ref,
+        );
+      } catch (error) {
+        if (timeout.aborted)
+          throw new Error(
+            'Push timed out after 60 seconds. Check the remote before retrying.',
+            { cause: error },
+          );
+        throw error;
+      }
+    },
     async getStaleBranches({ signal } = {}) {
       const remotes = linesOf(await git('remote'));
       if (remotes.length === 0) {
