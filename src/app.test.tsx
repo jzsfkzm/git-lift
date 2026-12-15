@@ -138,7 +138,7 @@ describe('App', () => {
       await waitFor(() =>
         expect(ui.screen()).toContain('Ask Claude Sonnet 5.5:'),
       );
-      await ui.type('my draft');
+      await ui.type('my quiet draft');
       await ui.press(keys.tab);
       await waitFor(() => expect(ui.screen()).toContain('❯ Claude Sonnet 5.5'));
       await ui.press('m');
@@ -147,7 +147,7 @@ describe('App', () => {
       await waitFor(() =>
         expect(ui.screen()).toContain('Ask Claude Haiku 4.5'),
       );
-      await waitFor(() => expect(ui.screen()).toContain('my draft'));
+      await waitFor(() => expect(ui.screen()).toContain('my quiet draft'));
       await ui.press(keys.escape, '/');
       await waitFor(() =>
         expect(ui.screen()).toContain('Ask Claude Haiku 4.5:'),
@@ -309,7 +309,23 @@ describe('App', () => {
       await ui.type('why');
       await ui.press(keys.enter);
       await waitFor(() => expect(ui.screen()).toContain('second response'));
+      await waitFor(() => expect(ui.screen()).toContain('follow up'));
+      await ui.press('/');
+      await waitFor(() => expect(ui.screen()).toContain('Ask Custom'));
       await ui.press(keys.escape);
+      await waitFor(() => {
+        expect(ui.screen()).not.toContain('second response');
+        expect(ui.screen()).not.toContain('Ask Custom');
+      });
+      await waitFor(() =>
+        expect(ui.pane('Diff')).toContain('+selected content'),
+      );
+      await ui.press('/');
+      await waitFor(() => expect(ui.screen()).toContain('Ask Custom'));
+      await ui.press(keys.tab);
+      await waitFor(() => expect(ui.screen()).toContain('Ask a model'));
+      await ui.press('q');
+      await waitFor(() => expect(ui.screen()).not.toContain('Ask a model'));
       await waitFor(() =>
         expect(ui.pane('Diff')).toContain('+selected content'),
       );

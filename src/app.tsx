@@ -120,7 +120,7 @@ export function App({ repository, initialView, modelPreferences }: AppProps) {
   const staleBranches = useStaleBranches(repository, remoteRequest, notify);
 
   useInput(
-    (input) => {
+    (input, key) => {
       const target = VIEWS.find((candidate) => candidate.key === input);
 
       if (target) {
@@ -130,7 +130,7 @@ export function App({ repository, initialView, modelPreferences }: AppProps) {
         reload();
         // What the remotes have may have changed as well.
         setRemoteRequest((count) => count + 1);
-      } else if (input === 'q') {
+      } else if (input === 'q' || key.escape) {
         exit();
       }
     },

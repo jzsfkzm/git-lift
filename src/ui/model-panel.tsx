@@ -205,7 +205,7 @@ export function ModelPanel({
   }
   useInput(
     (input, key) => {
-      if (key.escape) {
+      if (key.escape || input === 'q') {
         close();
         return;
       }
@@ -248,7 +248,7 @@ export function ModelPanel({
         width={width}
         height={height}
         choose={choose}
-        back={() => setPicking(false)}
+        close={close}
         custom={() => {
           setPicking(false);
           setEditing('model');
@@ -309,7 +309,7 @@ export function ModelPanel({
                 setSwitching(true);
                 setEditing(undefined);
               },
-              onCancel: question ? () => setEditing(undefined) : close,
+              onCancel: close,
               onSubmit: submit,
             }}
           />
@@ -326,6 +326,7 @@ export function ModelPanel({
             label: 'Model',
             initialValue: model,
 
+            onCancel: close,
             onSubmit: choose,
           }}
         />
@@ -335,13 +336,13 @@ export function ModelPanel({
             ? 'y commit · n cancel · ↑/↓ scroll'
             : question && !switching
               ? busy
-                ? 'esc cancel'
-                : '/ follow up · ↑/↓ scroll · esc back'
+                ? 'esc/q cancel'
+                : '/ follow up · ↑/↓ scroll · esc/q close'
               : '↑/↓ CLI · enter ask' +
                 (provider.modelFlag || provider.needsModel
                   ? ' · m version'
                   : '') +
-                ' · esc back'}
+                ' · esc/q close'}
         </Text>
       )}
     </Box>
@@ -354,7 +355,7 @@ function VersionPicker({
   width,
   height,
   choose,
-  back,
+  close,
   custom,
 }: {
   provider: Provider;
@@ -362,7 +363,7 @@ function VersionPicker({
   width: number;
   height: number;
   choose: (id: string) => void;
-  back: () => void;
+  close: () => void;
   custom: () => void;
 }) {
   const [versions, setVersions] = useState<string[]>();
@@ -391,7 +392,7 @@ function VersionPicker({
   );
   useInput((input, key) => {
     const next = moveSelection(input, key, index, options.length);
-    if (key.escape) back();
+    if (key.escape || input === 'q') close();
     else if (next !== undefined) setSelected(options[next] ?? null);
     else if (input === 'm' || (key.return && selected === null)) custom();
     else if (key.return && selected !== null) choose(selected);
@@ -420,7 +421,7 @@ function VersionPicker({
         ))}
       </Pane>
       <Text wrap="truncate-end">
-        ↑/↓ version · enter select · m custom · esc back
+        ↑/↓ version · enter select · m custom · esc/q close
       </Text>
     </Box>
   );
