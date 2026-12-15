@@ -32,7 +32,12 @@ export async function openRepository(cwd: string): Promise<Repository> {
 
   return {
     root,
-    ...createStagingOperations(git),
+    ...createStagingOperations(git, (input) =>
+      runGit(['apply', '--cached', '--whitespace=nowarn', '-'], {
+        cwd: root,
+        input,
+      }),
+    ),
     ...createBranchOperations(git),
     ...createHistoryOperations(git),
     ...createStashOperations(git),

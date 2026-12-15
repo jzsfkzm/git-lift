@@ -1,3 +1,4 @@
+import { partialPatch } from './partial-patch.js';
 import { GitError, type Git } from './run-git.js';
 import {
   hasStagedChanges,
@@ -38,6 +39,12 @@ export type StagingOperations = {
     file: Pick<FileStatus, 'path' | 'origPath' | 'index'>,
     options: { staged: boolean },
   ) => Promise<string>;
+  applySelection: (
+    file: FileStatus,
+    staged: boolean,
+    patch: string,
+    row: number,
+  ) => Promise<void>;
   getUncommittedDiff: (files: readonly FileStatus[]) => Promise<string>;
   getStagedSnapshot: (paths?: readonly string[]) => Promise<StagedSnapshot>;
   /** Commits what is staged, optionally including reviewed working files. */
@@ -47,9 +54,19 @@ export type StagingOperations = {
 };
 
 /** The user's diff tools and colors would not survive being parsed. */
-const DIFF = ['diff', '--no-color', '--no-ext-diff'];
+const DIFF = [
+  'diff',
+  '--no-color',
+  '--no-ext-diff',
+  '--no-textconv',
+  '--src-prefix=a/',
+  '--dst-prefix=b/',
+];
 
-export function createStagingOperations(git: Git): StagingOperations {
+export function createStagingOperations(
+  git: Git,
+  apply: (patch: string) => Promise<string>,
+): StagingOperations {
   /**
    * Runs a command that takes paths, which are passed literally: a file
    * named `*.ts` or `:x` is just a file. Only for those commands, because
@@ -138,6 +155,20 @@ export function createStagingOperations(git: Git): StagingOperations {
     };
   }
 
+  const getDiff: StagingOperations['getDiff'] = async (file, { staged }) => {
+    if (staged) {
+      // Both sides of a rename, or git shows it as an unrelated new file.
+      const paths = file.origPath ? [file.path, file.origPath] : [file.path];
+      return gitWithPaths(...DIFF, '--cached', '--', ...paths);
+    }
+
+    if (file.index !== '?') {
+      return gitWithPaths(...DIFF, '--', file.path);
+    }
+
+    return untrackedDiff(file.path);
+  };
+
   return {
     getStagedSnapshot: snapshot,
     async getStatus() {
@@ -181,18 +212,13 @@ export function createStagingOperations(git: Git): StagingOperations {
       }
     },
 
-    async getDiff(file, { staged }) {
-      if (staged) {
-        // Both sides of a rename, or git shows it as an unrelated new file.
-        const paths = file.origPath ? [file.path, file.origPath] : [file.path];
-        return gitWithPaths(...DIFF, '--cached', '--', ...paths);
-      }
-
-      if (file.index !== '?') {
-        return gitWithPaths(...DIFF, '--', file.path);
-      }
-
-      return untrackedDiff(file.path);
+    getDiff,
+    async applySelection(file, staged, patch, row) {
+      if (file.conflicted || (staged && file.origPath))
+        throw new Error('Use whole-file staging for conflicts and renames');
+      if ((await getDiff(file, { staged })) !== patch)
+        throw new Error('The diff changed. Review it again.');
+      await apply(partialPatch(patch, row, staged));
     },
 
     async getUncommittedDiff(files) {

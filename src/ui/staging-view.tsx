@@ -1,3 +1,4 @@
+import { patchTargets } from '../git/partial-patch.js';
 import { Box, Text, useInput } from 'ink';
 import { useMemo, useState } from 'react';
 import {
@@ -14,13 +15,13 @@ import { useScroll } from './use-scroll.js';
 import type { ViewProps } from './view.js';
 
 export const STAGING_HINTS =
-  '←/→ pane · space stage · a/u all · x discard · c commit · A amend';
+  '←/→ pane · space stage · d diff · a/u all · x discard · c commit · A amend';
 
 type ListId = 'unstaged' | 'staged';
 
 /**
- * The working tree on its way into a commit: unstaged and staged files on the
- * left, the diff of the selected file on the right.
+ * The selected diff sits between the two file lists. Its source list
+ * determines whether acting on a change stages or unstages it.
  */
 export function StagingView({
   repository,
@@ -87,17 +88,47 @@ export function StagingView({
   );
   const diff = useLoader(loadDiff, revision);
 
+  const targets = useMemo(() => patchTargets(diff.value ?? ''), [diff.value]);
+  const [cursor, setCursor] = useState(0);
+  const position = Math.min(cursor, Math.max(0, targets.length - 1));
+  const target = targets[position];
+  const fileKey = active + ':' + (path ?? '');
+  const [previousKey, setPreviousKey] = useState(fileKey);
+  if (previousKey !== fileKey) {
+    setPreviousKey(fileKey);
+    setCursor(0);
+    setInDiff(false);
+  }
+
   const listWidth = Math.min(42, Math.floor(width / 4));
   const diffHeight = Math.max(0, height - PANE_CHROME_ROWS);
+  const visibleRows = Math.max(1, diffHeight - Number(inDiff));
   const diffLineCount = useMemo(
     () => diffLines(diff.value ?? '').length,
     [diff.value],
   );
-  const scroll = useScroll(
-    `${active}:${path ?? ''}`,
-    diffLineCount,
-    diffHeight,
-  );
+  const scroll = useScroll(fileKey, diffLineCount, visibleRows);
+
+  const offset =
+    inDiff && target
+      ? Math.max(
+          target.row - visibleRows + 1,
+          Math.min(scroll.offset, target.row),
+        )
+      : scroll.offset;
+
+  function enterDiff() {
+    if (inDiff || !file) return;
+    if (
+      !target ||
+      target.row < scroll.offset ||
+      target.row >= scroll.offset + visibleRows
+    ) {
+      const first = targets.findIndex((item) => item.row >= scroll.offset);
+      setCursor(first < 0 ? Math.max(0, targets.length - 1) : first);
+    }
+    setInDiff(true);
+  }
 
   useInput(
     (input, key) => {
@@ -108,17 +139,43 @@ export function StagingView({
       const moved = moveSelection(input, key, selected, lists[active].length);
       const scrolled = scrollAmount(input, key, diffHeight);
 
-      if (key.leftArrow || key.rightArrow || key.tab) {
-        if (key.tab) {
-          setInDiff(false);
-          setFocus(active === 'unstaged' ? 'staged' : 'unstaged');
-        } else if (key.leftArrow) {
-          if (inDiff) setInDiff(false);
-          else setFocus('unstaged');
-        } else if (isStaged || lists.staged.length === 0) {
-          setInDiff(true);
-        } else {
-          setFocus('staged');
+      if (input === 'd') {
+        enterDiff();
+      } else if (key.tab) {
+        setInDiff(false);
+        setFocus(other);
+      } else if (key.leftArrow || key.rightArrow) {
+        const side = key.leftArrow ? 'unstaged' : 'staged';
+        if (inDiff) {
+          if (lists[side].length > 0) {
+            setInDiff(false);
+            setFocus(side);
+          }
+        } else if (side !== active) {
+          enterDiff();
+        }
+      } else if (inDiff && target) {
+        const step = moveSelection(input, key, position, targets.length);
+        if (step !== undefined || scrolled !== undefined) {
+          const next =
+            step ??
+            Math.max(
+              0,
+              Math.min(targets.length - 1, position + (scrolled ?? 0)),
+            );
+          setCursor(next);
+          scroll.scrollBy(
+            offset - scroll.offset + targets[next]!.row - target.row,
+          );
+        } else if (input === ' ' || key.return || input === 'h') {
+          const patch = diff.value;
+          if (!file || !patch || diff.isLoading) return;
+          const row = input === 'h' ? target.hunk : target.row;
+          run(
+            () => repository.applySelection(file, isStaged, patch, row),
+            (isStaged ? 'Unstaged ' : 'Staged ') +
+              (row === target.hunk ? 'hunk' : 'line'),
+          );
         }
       } else if (scrolled !== undefined) {
         scroll.scrollBy(scrolled);
@@ -183,6 +240,7 @@ export function StagingView({
     { isActive },
   );
 
+  const back = isStaged ? '→ back' : '← back';
   const renderList = (id: ListId) => (
     <Pane
       title={`${id === 'unstaged' ? 'Unstaged' : 'Staged'} (${lists[id].length})`}
@@ -205,7 +263,6 @@ export function StagingView({
   return (
     <Box width={width} height={height}>
       {renderList('unstaged')}
-      {renderList('staged')}
       <Pane
         title={file ? `Diff · ${describe(file, active)}` : 'Diff'}
         width={width - 2 * listWidth}
@@ -223,11 +280,20 @@ export function StagingView({
         ) : (
           <DiffView
             text={diff.value ?? ''}
-            offset={scroll.offset}
-            height={diffHeight}
+            offset={offset}
+            height={visibleRows}
+            selectedRow={inDiff ? target?.row : undefined}
           />
         )}
+        {inDiff && (
+          <Text color="cyan" wrap="truncate-end">
+            {target
+              ? `space ${isStaged ? 'unstage' : 'stage'} ${target.row === target.hunk ? 'hunk' : 'line'} · h hunk · ${back}`
+              : `${back} · whole file only`}
+          </Text>
+        )}
       </Pane>
+      {renderList('staged')}
     </Box>
   );
 }

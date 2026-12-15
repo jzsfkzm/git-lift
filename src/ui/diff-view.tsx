@@ -51,6 +51,7 @@ export type DiffViewProps = {
   offset: number;
   /** Rows available. */
   height: number;
+  selectedRow?: number;
 };
 
 /** Splits a patch into the lines `DiffView` shows. */
@@ -64,7 +65,7 @@ export function diffLines(text: string): string[] {
 }
 
 /** Shows `height` lines of a patch from `offset` on, colored like git does. */
-export function DiffView({ text, offset, height }: DiffViewProps) {
+export function DiffView({ text, offset, height, selectedRow }: DiffViewProps) {
   const lines = useMemo(() => diffLines(text), [text]);
   const kinds = useMemo(() => classifyDiff(lines), [lines]);
 
@@ -74,6 +75,7 @@ export function DiffView({ text, offset, height }: DiffViewProps) {
     return (
       <Text
         key={number}
+        inverse={number === selectedRow}
         wrap="truncate-end"
         {...COLORS[kinds[number] ?? 'context']}
       >

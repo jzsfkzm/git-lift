@@ -136,21 +136,48 @@ describe('StagingView', () => {
   });
 
   describe('diff', () => {
-    it('moves right through both lists to scroll the diff and back left', async () => {
+    it('opens the unstaged diff directly, stages a line and unstages a hunk', async () => {
+      await createChanges();
+      await repo.write('changed.txt', 'one\ntwo\nthree\n');
+      const ui = await open();
+      await waitFor(() => expect(ui.pane('Diff')).toContain('+two'));
+      await ui.press(keys.right);
+      await waitFor(() => expect(ui.screen()).toContain('space stage hunk'));
+      await ui.press(keys.down);
+      await waitFor(() => expect(ui.screen()).toContain('space stage line'));
+      await ui.press(keys.space);
+      await waitFor(() => expect(ui.screen()).toContain('Staged (2)'));
+      expect(await repo.git('show', ':changed.txt')).toBe('one\ntwo\n');
+      await ui.press(keys.right, keys.left);
+      await waitFor(() => expect(ui.screen()).toContain('space unstage hunk'));
+      await ui.press(keys.down, 'h');
+      await waitFor(() => expect(ui.screen()).toContain('Staged (1)'));
+      expect(await repo.git('show', ':changed.txt')).toBe('one\n');
+      expect(await read('changed.txt')).toBe('one\ntwo\nthree\n');
+    });
+
+    it('crosses the center diff from either list and remembers each selection', async () => {
       await createChanges();
       await repo.write('staged.txt', 'long line\n'.repeat(50));
       await repo.git('add', 'staged.txt');
       const ui = await open();
-      expect(ui.screen()).toMatch(/Unstaged \(2\).*Staged \(1\).*Diff/);
+      expect(ui.screen()).toMatch(/Unstaged \(2\).*Diff.*Staged \(1\)/);
       await ui.press(keys.down, keys.right);
+      await waitFor(() => {
+        expect(ui.pane('Diff')).toContain('+brand new');
+        expect(ui.screen()).toContain('← back');
+      });
+      await ui.press(keys.right);
       await waitFor(() => expect(ui.pane('Diff')).toContain('+long line'));
       const patch = ui.pane('Diff');
-      await ui.press(keys.right, keys.down);
+      await ui.press(keys.left, keys.down);
       await waitFor(() => expect(ui.pane('Diff')[0]).toBe(patch[1]));
-      await ui.press(keys.left);
+      await ui.press(keys.right);
       await waitFor(() =>
         expect(ui.pane('Staged')).toEqual(['❯ A staged.txt']),
       );
+      await ui.press('d');
+      await waitFor(() => expect(ui.screen()).toContain('→ back'));
       await ui.press(keys.left);
       await waitFor(() => expect(ui.pane('Diff')).toContain('+brand new'));
     });
@@ -288,7 +315,7 @@ describe('StagingView', () => {
     it('stays in Unstaged when Staged fills again after being emptied', async () => {
       await createChanges();
       const ui = await open();
-      await ui.press(keys.right, keys.space);
+      await ui.press(keys.right, keys.right, keys.space);
       await waitFor(() => {
         expect(ui.pane('Staged')).toEqual(['Nothing staged']);
         expect(ui.pane('Unstaged')[0]).toBe('❯ M changed.txt');

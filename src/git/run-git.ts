@@ -11,6 +11,8 @@ export type RunGitOptions = {
    * can hang, like the ones that talk to a remote.
    */
   signal?: AbortSignal;
+  /** Optional non-interactive input, such as a patch for git apply. */
+  input?: string;
 };
 
 /** Runs git inside one repository and resolves with its stdout. */
@@ -87,9 +89,15 @@ export function runGit(
       // for a passphrase, gpg, a hook) ask there whatever the environment
       // says, and would do it on top of the UI.
       detached: true,
-      // Nor is there anything to read: a command that tries gets nothing.
-      stdio: ['ignore', 'pipe', 'pipe'],
+      stdio: [options.input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
     });
+
+    if (options.input !== undefined) {
+      child.stdin?.on('error', (error: NodeJS.ErrnoException) => {
+        if (error.code !== 'EPIPE') fail(error.message);
+      });
+      child.stdin?.end(options.input);
+    }
 
     const stop = () => {
       if (child.pid === undefined) {
@@ -113,7 +121,7 @@ export function runGit(
 
     const output = { stdout: '', stderr: '' };
     for (const name of ['stdout', 'stderr'] as const) {
-      child[name].setEncoding('utf8').on('data', (chunk: string) => {
+      child[name]!.setEncoding('utf8').on('data', (chunk: string) => {
         output[name] += chunk;
         if (output[name].length > MAX_BUFFER) {
           stop();

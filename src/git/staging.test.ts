@@ -274,6 +274,84 @@ describe('staging operations', () => {
     });
   });
 
+  describe('partial staging', () => {
+    async function select(staged: boolean, text: string) {
+      const repository = await openRepository(repo.dir);
+      const file = (await repository.getStatus()).files[0]!;
+      const patch = await repository.getDiff(file, { staged });
+      const row = patch.split('\n').findIndex((line) => line.startsWith(text));
+      expect(row).toBeGreaterThan(-1);
+      await repository.applySelection(file, staged, patch, row);
+    }
+
+    it('stages and unstages a later hunk independently of earlier insertions', async () => {
+      const base = Array.from({ length: 20 }, (_, i) => i + '\n').join('');
+      await repo.write('file', base);
+      await repo.commitAll('base');
+      await repo.write('file', 'first\n' + base + 'last\n');
+      await select(false, '@@ -18');
+      expect(await repo.git('show', ':file')).toBe(base + 'last\n');
+      await select(false, '@@');
+      await select(true, '@@ -18');
+      expect(await repo.git('show', ':file')).toBe('first\n' + base);
+    });
+
+    it('keeps already staged lines and handles replacements in either direction', async () => {
+      await repo.write('file', 'a\nb\nc\n');
+      await repo.commitAll('base');
+      await repo.write('file', 'A\nb\nc\n');
+      await repo.git('add', 'file');
+      await repo.write('file', 'A\nB\nc\n');
+      await select(false, '-b');
+      expect(await repo.git('show', ':file')).toBe('A\nc\n');
+      await select(false, '+B');
+      await select(true, '+B');
+      expect(await repo.git('show', ':file')).toBe('A\nc\n');
+      await select(true, '-b');
+      expect(await repo.git('show', ':file')).toBe('A\nb\nc\n');
+      expect(await readFile(path.join(repo.dir, 'file'), 'utf8')).toBe(
+        'A\nB\nc\n',
+      );
+    });
+
+    it('handles a new file, spaces and a missing final newline', async () => {
+      await repo.write('new file', 'first\nlast');
+      await select(false, '+last');
+      expect(await repo.git('show', ':new file')).toBe('last');
+      await select(false, '+first');
+      await select(true, '+first');
+      expect(await repo.git('show', ':new file')).toBe('last');
+      await select(true, '@@');
+      expect(await repo.git('ls-files')).toBe('');
+    });
+
+    it('can stage part of a deletion and unstage part of a deleted file', async () => {
+      await repo.write('file', 'a\nb\n');
+      await repo.commitAll('base');
+      await rm(path.join(repo.dir, 'file'));
+      await select(false, '-a');
+      expect(await repo.git('show', ':file')).toBe('b\n');
+      await select(false, '@@');
+      expect(await repo.git('ls-files')).toBe('');
+      await select(true, '-b');
+      expect(await repo.git('show', ':file')).toBe('b\n');
+    });
+
+    it('refuses a stale selection without changing the index', async () => {
+      await repo.write('file', 'a\n');
+      await repo.commitAll('base');
+      await repo.write('file', 'b\n');
+      const repository = await openRepository(repo.dir);
+      const file = (await repository.getStatus()).files[0]!;
+      const patch = await repository.getDiff(file, { staged: false });
+      await repo.write('file', 'c\n');
+      await expect(
+        repository.applySelection(file, false, patch, 4),
+      ).rejects.toThrow('diff changed');
+      expect(await repo.git('show', ':file')).toBe('a\n');
+    });
+  });
+
   describe('getDiff', () => {
     it('shows unstaged and staged changes of the same file apart', async () => {
       await repo.write('file.txt', 'one\n');
