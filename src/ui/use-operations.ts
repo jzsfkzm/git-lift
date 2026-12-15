@@ -1,10 +1,11 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { errorMessage } from '../error-message.js';
 
 /** Something to tell the user about what just happened. */
 export type Message = {
   kind: 'info' | 'error';
   text: string;
+  timeoutMs?: number;
 };
 
 export type Operations = {
@@ -21,7 +22,11 @@ export type Operations = {
    * Ignored while another operation is running, so that the next one is
    * always chosen by a user who has seen the result of the previous one.
    */
-  run: (operation: () => Promise<void>, done?: string) => void;
+  run: (
+    operation: () => Promise<void>,
+    done?: string,
+    timeoutMs?: number,
+  ) => void;
   /** Reloads without changing anything. */
   reload: () => void;
   /** Shows a message that is not the outcome of an operation. */
@@ -35,27 +40,38 @@ export function useOperations(): Operations {
   const [message, setMessage] = useState<Message>();
   const running = useRef(false);
 
-  const run = useCallback((operation: () => Promise<void>, done?: string) => {
-    if (running.current) {
-      return;
-    }
+  useEffect(() => {
+    if (!message?.timeoutMs) return;
+    const timer = setTimeout(() => setMessage(undefined), message.timeoutMs);
+    return () => clearTimeout(timer);
+  }, [message]);
 
-    running.current = true;
-    setBusy(true);
-    void (async () => {
-      try {
-        await operation();
-        setMessage(done ? { kind: 'info', text: done } : undefined);
-      } catch (error) {
-        setMessage({ kind: 'error', text: errorMessage(error) });
-      } finally {
-        running.current = false;
-        setBusy(false);
-        // Also after a failure: the operation may have partly applied.
-        setRevision((current) => current + 1);
+  const run = useCallback(
+    (operation: () => Promise<void>, done?: string, timeoutMs?: number) => {
+      if (running.current) {
+        return;
       }
-    })();
-  }, []);
+
+      running.current = true;
+      setBusy(true);
+      void (async () => {
+        try {
+          await operation();
+          setMessage(
+            done ? { kind: 'info', text: done, timeoutMs } : undefined,
+          );
+        } catch (error) {
+          setMessage({ kind: 'error', text: errorMessage(error) });
+        } finally {
+          running.current = false;
+          setBusy(false);
+          // Also after a failure: the operation may have partly applied.
+          setRevision((current) => current + 1);
+        }
+      })();
+    },
+    [],
+  );
 
   const reload = useCallback(() => {
     if (!running.current) {

@@ -29,7 +29,11 @@ export type ViewProps = {
   width: number;
   height: number;
   /** Runs an operation that changes the repository. See `useOperations`. */
-  run: (operation: () => Promise<void>, done?: string) => void;
+  run: (
+    operation: () => Promise<void>,
+    done?: string,
+    timeoutMs?: number,
+  ) => void;
   /** Asks the user for text or for a confirmation. */
   ask: (prompt: Prompt) => void;
   /** Tells the user something on the message line. */

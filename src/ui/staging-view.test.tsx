@@ -147,6 +147,7 @@ describe('StagingView', () => {
       await waitFor(() => expect(ui.screen()).toContain('space stage line'));
       await ui.press(keys.space);
       await waitFor(() => expect(ui.screen()).toContain('Staged (2)'));
+      expect(ui.screen()).toContain('Line staged');
       expect(await repo.git('show', ':changed.txt')).toBe('one\ntwo\n');
       await ui.press(keys.right, keys.left);
       await waitFor(() => expect(ui.screen()).toContain('space unstage hunk'));
@@ -155,6 +156,19 @@ describe('StagingView', () => {
       expect(await repo.git('show', ':changed.txt')).toBe('one\n');
       expect(await read('changed.txt')).toBe('one\ntwo\nthree\n');
     });
+
+    it('dismisses the line staging message', async () => {
+      await createChanges();
+      await repo.write('changed.txt', 'one\ntwo\n');
+      const ui = await open();
+      await waitFor(() => expect(ui.pane('Diff')).toContain('+two'));
+      await ui.press(keys.right, keys.down, keys.space);
+      await waitFor(() => expect(ui.screen()).toContain('Line staged'));
+      await waitFor(
+        () => expect(ui.screen()).not.toContain('Line staged'),
+        4000,
+      );
+    }, 10000);
 
     it('crosses the center diff from either list and remembers each selection', async () => {
       await createChanges();
@@ -293,6 +307,7 @@ describe('StagingView', () => {
           staged: ['  A new.txt', '  A staged.txt'],
         });
       });
+      expect(ui.screen()).toContain('File staged');
       expect(await gitStatus()).toBe(
         ' M changed.txt\nA  new.txt\nA  staged.txt\n',
       );
@@ -305,12 +320,32 @@ describe('StagingView', () => {
       await ui.press(keys.tab, keys.enter);
 
       await waitFor(() => {
+        expect(ui.screen()).toContain('File unstaged');
         expect(lists(ui)).toEqual({
           unstaged: ['❯ M changed.txt', '  ? new.txt', '  ? staged.txt'],
           staged: ['Nothing staged'],
         });
       });
     });
+
+    it('dismisses staging feedback without dismissing a later error', async () => {
+      await createChanges();
+      const ui = await open();
+      await ui.press(keys.space);
+      await waitFor(() => expect(ui.screen()).toContain('File staged'));
+      await waitFor(
+        () => expect(ui.screen()).not.toContain('File staged'),
+        4000,
+      );
+      await ui.press(keys.space);
+      await waitFor(() => expect(ui.screen()).toContain('File staged'));
+      await ui.press(keys.tab, 'x');
+      await waitFor(() =>
+        expect(ui.screen()).toContain('Unstage the file to discard it'),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 2700));
+      expect(ui.screen()).toContain('Unstage the file to discard it');
+    }, 10000);
 
     it('stays in Unstaged when Staged fills again after being emptied', async () => {
       await createChanges();

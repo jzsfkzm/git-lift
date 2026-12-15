@@ -19,6 +19,8 @@ export const STAGING_HINTS =
 
 type ListId = 'unstaged' | 'staged';
 
+const STAGING_MESSAGE_MS = 2500;
+
 /**
  * The selected diff sits between the two file lists. Its source list
  * determines whether acting on a change stages or unstages it.
@@ -173,8 +175,9 @@ export function StagingView({
           const row = input === 'h' ? target.hunk : target.row;
           run(
             () => repository.applySelection(file, isStaged, patch, row),
-            (isStaged ? 'Unstaged ' : 'Staged ') +
-              (row === target.hunk ? 'hunk' : 'line'),
+            (row === target.hunk ? 'Hunk' : 'Line') +
+              (isStaged ? ' unstaged' : ' staged'),
+            STAGING_MESSAGE_MS,
           );
         }
       } else if (scrolled !== undefined) {
@@ -186,10 +189,13 @@ export function StagingView({
         setCursors({ ...cursors, [active]: moved });
       } else if (input === ' ' || key.return) {
         if (file) {
-          run(() =>
-            isStaged
-              ? repository.unstage(pathsOf(file))
-              : repository.stage([file.path]),
+          run(
+            () =>
+              isStaged
+                ? repository.unstage(pathsOf(file))
+                : repository.stage([file.path]),
+            isStaged ? 'File unstaged' : 'File staged',
+            STAGING_MESSAGE_MS,
           );
         }
       } else if (input === 'a') {
