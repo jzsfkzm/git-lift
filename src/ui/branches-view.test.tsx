@@ -662,7 +662,7 @@ describe('BranchesView', () => {
         const rows = ui.pane('Graph · old');
         expect(rows.at(-1)).toContain('(old) commit 1 ·');
         // With what leads up to it, as far as that fits.
-        expect(rows[0]).toContain('commit 24 ·');
+        expect(rows[0]).toContain('commit 25 ·');
       });
 
       await ui.press(keys.up);

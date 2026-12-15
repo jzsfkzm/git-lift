@@ -208,19 +208,19 @@ describe('StagingView', () => {
       const lines = Array.from({ length: 60 }, (_, index) => `line ${index}`);
       await repo.write('long.txt', `${lines.join('\n')}\n`);
       const ui = await open({ rows: 16 });
-      // 16 rows leave 10 for the diff: 5 lines of header, then the content.
+      // 16 rows leave 11 for the diff, including the six header lines.
       await waitFor(() => {
-        expect(ui.pane('Diff · long.txt').at(-1)).toBe('+line 3');
+        expect(ui.pane('Diff · long.txt').at(-1)).toBe('+line 4');
       });
 
       await ui.press(keys.pageDown);
       await waitFor(() => {
-        expect(ui.pane('Diff · long.txt')[0]).toBe('+line 3');
+        expect(ui.pane('Diff · long.txt')[0]).toBe('+line 4');
       });
 
       await ui.press('J');
       await waitFor(() => {
-        expect(ui.pane('Diff · long.txt')[0]).toBe('+line 6');
+        expect(ui.pane('Diff · long.txt')[0]).toBe('+line 7');
       });
 
       await ui.press('K', keys.pageUp);
@@ -238,11 +238,11 @@ describe('StagingView', () => {
       await repo.write('b.txt', `${lines.join('\n')}\n`);
       const ui = await open({ rows: 16 });
       await waitFor(() => {
-        expect(ui.pane('Diff · a.txt')).toHaveLength(10);
+        expect(ui.pane('Diff · a.txt')).toHaveLength(11);
       });
       await ui.press(keys.pageDown);
       await waitFor(() => {
-        expect(ui.pane('Diff · a.txt')[0]).toBe('+line 3');
+        expect(ui.pane('Diff · a.txt')[0]).toBe('+line 4');
       });
 
       await ui.press(keys.down);

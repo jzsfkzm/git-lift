@@ -2,7 +2,7 @@ import { Box, Text } from 'ink';
 import type { ReactNode } from 'react';
 
 /** Rows of a pane's height taken by its border and title. */
-export const PANE_CHROME_ROWS = 3;
+export const PANE_CHROME_ROWS = 2;
 
 export type PaneProps = {
   title: string;
@@ -22,20 +22,39 @@ export function Pane({
   isFocused = false,
   children,
 }: PaneProps) {
+  const color = isFocused ? 'cyan' : 'gray';
   return (
-    <Box
-      flexDirection="column"
-      width={width}
-      height={height}
-      borderStyle="round"
-      borderColor={isFocused ? 'cyan' : 'gray'}
-      paddingX={1}
-      overflow="hidden"
-    >
-      <Text bold color={isFocused ? 'cyan' : undefined} wrap="truncate-end">
-        {title}
-      </Text>
-      {children}
+    <Box flexDirection="column" width={width} height={height} overflow="hidden">
+      <Box height={1} flexShrink={0}>
+        <Text color={color}>╭─ </Text>
+        <Box flexShrink={1} maxWidth={Math.max(1, width - 5)}>
+          <Text bold color={isFocused ? 'cyan' : undefined} wrap="truncate-end">
+            {title}
+          </Text>
+        </Box>
+        <Text color={color}> </Text>
+        <Box
+          flexGrow={1}
+          flexBasis={0}
+          borderStyle="single"
+          borderColor={color}
+          borderLeft={false}
+          borderRight={false}
+          borderBottom={false}
+        />
+        <Text color={color}>╮</Text>
+      </Box>
+      <Box
+        flexDirection="column"
+        height={Math.max(0, height - 1)}
+        borderStyle="round"
+        borderTop={false}
+        borderColor={color}
+        paddingX={1}
+        overflow="hidden"
+      >
+        {children}
+      </Box>
     </Box>
   );
 }

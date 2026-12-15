@@ -74,12 +74,12 @@ function readPane(screen: string, title: string): string[] {
 
   for (const [row, line] of lines.entries()) {
     // Panes sit side by side, so one is found by the column of its border.
-    const left = line.indexOf(`│ ${title}`);
+    const left = line.indexOf(`╭─ ${title}`);
     if (left === -1) {
       continue;
     }
 
-    const right = line.indexOf('│', left + 1);
+    const right = line.indexOf('╮', left + 1);
     const content: string[] = [];
     for (const next of lines.slice(row + 1)) {
       if (next[left] !== '│') {
