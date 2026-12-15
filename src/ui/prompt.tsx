@@ -111,6 +111,16 @@ function TextPrompt({
       insert('\n');
     } else if (key.return) {
       submit();
+    } else if (key.meta && (key.leftArrow || input === 'b')) {
+      const word = /[\p{L}\p{M}\p{N}_]+[^\p{L}\p{M}\p{N}_]*$/u.exec(
+        value.slice(0, cursor),
+      );
+      update({ value, cursor: word?.index ?? 0 });
+    } else if (key.meta && (key.rightArrow || input === 'f')) {
+      const word = /^[^\p{L}\p{M}\p{N}_]*[\p{L}\p{M}\p{N}_]+/u.exec(
+        value.slice(cursor),
+      );
+      update({ value, cursor: word ? cursor + word[0].length : value.length });
     } else if (key.leftArrow) {
       update({ value, cursor: Math.max(0, cursor - 1) });
     } else if (key.rightArrow) {

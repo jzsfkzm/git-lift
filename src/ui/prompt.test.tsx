@@ -96,6 +96,41 @@ describe('text prompt', () => {
     expect(onSubmit).toHaveBeenCalledWith('topic-2');
   });
 
+  it.each([
+    ['modified arrows', '\u001b[1;3D', '\u001b[1;3C'],
+    ['escape-prefixed arrows', '\u001b\u001b[D', '\u001b\u001b[C'],
+    ['macOS word keys', '\u001bb', '\u001bf'],
+  ])('moves by words with Option-Left/Right (%s)', async (_, left, right) => {
+    const { type, press, onSubmit, onClose } = open({
+      initialValue: 'first  café/topic',
+    });
+
+    await press(left);
+    await type('new');
+    await press(left, left);
+    await type('X');
+    await press(right, right);
+    await type('Y');
+    await press(keys.enter);
+
+    expect(onSubmit).toHaveBeenCalledWith('first  Xcafé/newtopicY');
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps word movement within the text, including empty input', async () => {
+    const { type, press, onSubmit } = open();
+
+    await press('\u001bb', '\u001bf');
+    await type('one   ');
+    await press('\u001bb', '\u001bb');
+    await type('X');
+    await press('\u001bf', '\u001bf', '\u001bf');
+    await type('Y');
+    await press(keys.enter);
+
+    expect(onSubmit).toHaveBeenCalledWith('Xone   Y');
+  });
+
   it('jumps to the ends and clears up to the cursor', async () => {
     const { type, press, onSubmit } = open({ initialValue: 'middle' });
 
@@ -142,6 +177,30 @@ describe('text prompt', () => {
 });
 
 describe('multiline prompt', () => {
+  it('moves by words across line breaks', async () => {
+    const onSubmit = jest.fn<(value: string) => void>();
+    const ui = renderUi(
+      <PromptLine
+        prompt={{
+          kind: 'text',
+          label: 'Ask',
+          onSubmit,
+          initialValue: 'one\n  two',
+        }}
+        onClose={() => undefined}
+        multiline={{ width: 20, rows: 4, onChange: () => undefined }}
+      />,
+    );
+
+    await ui.press('\u001b[1;3D', '\u001b[1;3D');
+    await ui.type('X');
+    await ui.press('\u001b[1;3C', '\u001b[1;3C');
+    await ui.type('Y');
+    await ui.press(keys.enter);
+
+    expect(onSubmit).toHaveBeenCalledWith('Xone\n  twoY');
+  });
+
   it('preserves pasted paragraphs and inserts newlines without submitting', async () => {
     const onSubmit = jest.fn<(value: string) => void>();
     const ui = renderUi(
