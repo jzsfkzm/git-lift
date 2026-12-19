@@ -345,9 +345,36 @@ describe('App', () => {
 
     await waitFor(() => {
       expect(lastLine(ui.screen())).toMatch(
-        /^ s stash · .* d drop\s+\/ ask · J\/K scroll/,
+        /^ s stash · .*\s+\/ ask · J\/K scroll/,
       );
+      expect(lastLine(ui.screen())).not.toContain('x matrix');
     });
+  });
+
+  it('opens the animation with x and returns to the same selection with escape', async () => {
+    await createRepo();
+    await repo.write('another.txt', 'another\n');
+    await repo.write('other.txt', 'new content\n');
+    const ui = await renderApp(repo, 'staging', { rows: 12, columns: 100 });
+    await waitFor(() => expect(ui.screen()).toContain('Unstaged (2)'));
+    await ui.press(keys.down);
+    await waitFor(() =>
+      expect(ui.pane('Unstaged')[1]).toContain('❯ ? other.txt'),
+    );
+    await ui.press('x');
+    await waitFor(() => {
+      expect(ui.screen()).not.toContain('Unstaged');
+      expect(ui.screen().split('\n')).toHaveLength(12);
+    });
+    const first = ui.screen();
+    await waitFor(() => expect(ui.screen()).not.toBe(first));
+    await ui.press('1');
+    expect(ui.screen()).not.toContain('Branches');
+    await ui.press(keys.escape);
+    await waitFor(() =>
+      expect(ui.pane('Unstaged')[1]).toContain('❯ ? other.txt'),
+    );
+    expect(await repo.git('status', '--short')).toContain('?? other.txt');
   });
 
   it('fills the terminal, whatever its height', async () => {

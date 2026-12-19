@@ -28,7 +28,16 @@ export type HistoryRow = {
 };
 
 /** Operations that read the commit history. */
+export type CommitActivity = {
+  oid: string;
+  changedLines: number;
+  binaryFiles: number;
+  committedAt: number;
+};
+
 export type HistoryOperations = {
+  /** Commits reachable from refs or HEAD, with their first-parent change size. */
+  getCommitActivity: () => Promise<CommitActivity[]>;
   /** Patch introduced by a commit, compared with its first parent. */
   getCommitDiff: (oid: string) => Promise<string>;
   /**
@@ -86,6 +95,56 @@ export function createHistoryOperations(git: Git): HistoryOperations {
   }
 
   return {
+    async getCommitActivity() {
+      const head = await resolveRef(git, 'HEAD');
+      if (
+        !head &&
+        !(
+          await git('for-each-ref', '--count=1', '--format=%(refname)', 'refs')
+        ).trim()
+      )
+        return [];
+      const output = await git(
+        'log',
+        '--all',
+        ...(head ? ['HEAD'] : []),
+        '--format=%x00%H%x00%ct%x00',
+        '--numstat',
+        '-z',
+        '--no-renames',
+        '--no-ext-diff',
+        '--no-textconv',
+        '--diff-merges=first-parent',
+        '--',
+      );
+      const commits: CommitActivity[] = [];
+      const fields = output.split('\0');
+      let current: CommitActivity | undefined;
+      for (let index = 0; index < fields.length; index++) {
+        const field = fields[index] ?? '';
+        if (
+          /^[0-9a-f]{40,64}$/.test(field) &&
+          /^\d+$/.test(fields[index + 1] ?? '')
+        ) {
+          const time = Number(fields[++index]);
+          current = {
+            oid: field,
+            committedAt: time,
+            changedLines: 0,
+            binaryFiles: 0,
+          };
+          commits.push(current);
+        } else if (current) {
+          const stat = /^\n?(\d+|-)\t(\d+|-)\t/.exec(field);
+          if (!stat) continue;
+          if (stat[1] === '-' || stat[2] === '-') current.binaryFiles++;
+          else current.changedLines += Number(stat[1]) + Number(stat[2]);
+        }
+      }
+      return commits.sort(
+        (a, b) => a.committedAt - b.committedAt || a.oid.localeCompare(b.oid),
+      );
+    },
     async getCommitDiff(oid) {
       return git(
         'show',

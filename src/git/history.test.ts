@@ -67,6 +67,27 @@ describe('getHistory', () => {
     await repo.git('switch', '--quiet', 'main');
   });
 
+  it('counts history and changed lines once across refs', async () => {
+    const repository = await openRepository(repo.dir);
+    const commits = await repository.getCommitActivity();
+    expect(commits).toHaveLength(2);
+    expect(commits.map((commit) => commit.changedLines).sort()).toEqual([0, 1]);
+    await repo.git('branch', 'same-tip', 'topic');
+    expect(await repository.getCommitActivity()).toHaveLength(2);
+  });
+
+  it('reports binary changes without treating them as text lines', async () => {
+    await repo.write('binary', '\0binary');
+    await repo.commitAll('binary change');
+    const repository = await openRepository(repo.dir);
+    const commits = await repository.getCommitActivity();
+    expect(
+      commits.some(
+        (commit) => commit.binaryFiles === 1 && commit.changedLines === 0,
+      ),
+    ).toBe(true);
+  });
+
   afterEach(async () => {
     await repo.remove();
   });

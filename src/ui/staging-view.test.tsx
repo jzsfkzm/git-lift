@@ -339,7 +339,7 @@ describe('StagingView', () => {
       );
       await ui.press(keys.space);
       await waitFor(() => expect(ui.screen()).toContain('File staged'));
-      await ui.press(keys.tab, 'x');
+      await ui.press(keys.tab, 'X');
       await waitFor(() =>
         expect(ui.screen()).toContain('Unstage the file to discard it'),
       );
@@ -491,7 +491,7 @@ describe('StagingView', () => {
       await createChanges();
       const ui = await open();
 
-      await ui.press('x');
+      await ui.press('X');
       await waitFor(() => {
         expect(ui.screen()).toContain(
           'Discard the unstaged changes to changed.txt? This cannot be undone.',
@@ -511,7 +511,7 @@ describe('StagingView', () => {
       await createChanges();
       const ui = await open();
 
-      await ui.press(keys.down, 'x');
+      await ui.press(keys.down, 'X');
       await waitFor(() => {
         expect(ui.screen()).toContain(
           'Delete the new file new.txt? This cannot be undone.',
@@ -529,7 +529,7 @@ describe('StagingView', () => {
       await createChanges();
       const ui = await open();
 
-      await ui.press('x');
+      await ui.press('X');
       await waitFor(() => {
         expect(ui.screen()).toContain('Discard the unstaged changes');
       });
@@ -545,7 +545,7 @@ describe('StagingView', () => {
       await createChanges();
       const ui = await open();
 
-      await ui.press(keys.tab, 'x');
+      await ui.press(keys.tab, 'X');
 
       await waitFor(() => {
         expect(ui.screen()).toContain('Unstage the file to discard it');

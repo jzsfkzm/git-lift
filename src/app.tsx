@@ -8,6 +8,7 @@ import { errorMessage } from './error-message.js';
 import type { ModelContext } from './model-prompt.js';
 import { ModelPanel } from './ui/model-panel.js';
 import { Working } from './ui/working.js';
+import { Matrix } from './ui/matrix.js';
 import type { ViewProps } from './ui/view.js';
 import path from 'node:path';
 import { Box, Text, useApp, useInput, useStdin, useWindowSize } from 'ink';
@@ -42,6 +43,7 @@ export function App({ repository, initialView, modelPreferences }: AppProps) {
   const [viewId, setViewId] = useState(initialView);
   const [visited, setVisited] = useState<ViewId[]>([initialView ?? 'branches']);
   const [prompt, setPrompt] = useState<Prompt>();
+  const [matrix, setMatrix] = useState(false);
   const { revision, busy, message, run, reload, notify } = useOperations();
 
   const [preference, setPreference] = useState(() =>
@@ -121,6 +123,14 @@ export function App({ repository, initialView, modelPreferences }: AppProps) {
 
   useInput(
     (input, key) => {
+      if (matrix) {
+        if (key.escape) setMatrix(false);
+        return;
+      }
+      if (input === 'x') {
+        setMatrix(true);
+        return;
+      }
       const target = VIEWS.find((candidate) => candidate.key === input);
 
       if (target) {
@@ -187,7 +197,7 @@ export function App({ repository, initialView, modelPreferences }: AppProps) {
             <View
               repository={repository}
               status={status.value}
-              isActive={visible && interactive && !prompt && !panel}
+              isActive={visible && interactive && !prompt && !panel && !matrix}
               revision={revision}
               staleBranches={staleBranches}
               width={columns}
@@ -253,7 +263,15 @@ export function App({ repository, initialView, modelPreferences }: AppProps) {
   const dialogHeight = rows - 2 * insetY;
   return (
     <Box width={columns} height={rows}>
-      {frame}
+      <Activity mode={matrix ? 'hidden' : 'visible'}>{frame}</Activity>
+      {matrix && (
+        <Matrix
+          repository={repository}
+          revision={revision}
+          width={columns}
+          height={rows}
+        />
+      )}
       {panel && (
         <Box
           position="absolute"

@@ -45,7 +45,9 @@ When you have **Uncommitted changes**, they appear above the commits in the grap
 
 The graph normally collapses runs of commits and stops below the oldest branch fork. The checked-out branch's own commits remain visible. Branch rows show their distance from the remote's default branch, or from `main` or `master` when there is no remote. Remote checks use `git ls-remote`; they do not fetch or prune.
 
-**Staging** places Diff between Unstaged and Staged. Press Right from Unstaged or Left from Staged to focus the selected diff. Tab switches directly between the file lists. Space or Enter stages or unstages a file. Press `d` from either list to jump straight to its diff. `a` stages all changes, `u` unstages all, `x` discards the selected unstaged change, `c` commits staged changes, and `A` adds them to the last commit.
+Press `x` to open digital rain replaying the repository’s reachable commit history in chronological order. Each stream represents a commit reachable from any ref or HEAD, with longer streams for more lines added or removed. A stream for a commit changing at least 100 lines glows amber. Binary changes have no line count. The history replays forwards and backwards in a loop. The animation refreshes every five seconds. Press Esc to return to the same view.
+
+**Staging** places Diff between Unstaged and Staged. Press Right from Unstaged or Left from Staged to focus the selected diff. Tab switches directly between the file lists. Space or Enter stages or unstages a file. Press `d` from either list to jump straight to its diff. `a` stages all changes, `u` unstages all, `X` discards the selected unstaged change, `c` commits staged changes, and `A` adds them to the last commit.
 
 In **Diff**, use ↑/↓ or `j`/`k` to select a hunk header (`@@`) or an individual added or removed line. Space or Enter stages the selection from Unstaged and unstages it from Staged. Press `h` anywhere in a hunk to act on the whole hunk. Left moves to Unstaged and Right moves to Staged when that list has files. These actions leave the working file untouched. Use whole-file staging for binary files, renames, and mode changes.
 

@@ -15,7 +15,7 @@ import { useScroll } from './use-scroll.js';
 import type { ViewProps } from './view.js';
 
 export const STAGING_HINTS =
-  '←/→ pane · space stage · d diff · a/u all · x discard · c commit · A amend';
+  '←/→ pane · space stage · d diff · a/u all · X discard · c commit · A amend';
 
 type ListId = 'unstaged' | 'staged';
 
@@ -202,7 +202,7 @@ export function StagingView({
         run(() => repository.stageAll());
       } else if (input === 'u') {
         run(() => repository.unstageAll());
-      } else if (input === 'x') {
+      } else if (input === 'X') {
         if (file && !isStaged) {
           ask({
             kind: 'confirm',
