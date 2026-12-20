@@ -56,7 +56,7 @@ export function ModelPanel({
   workspace: string;
   run: ViewProps['run'];
   getStagedSnapshot: StagingOperations['getStagedSnapshot'];
-  commit: (message: string, snapshot: StagedSnapshot) => void;
+  commit: (message: string, snapshot: StagedSnapshot) => Promise<void>;
   choices: Provider[];
   preference: { name: string; models: Map<string, string> };
   remember: (name: string, model: string) => void;
@@ -75,10 +75,6 @@ export function ModelPanel({
     preference.models.get(provider.name) ?? provider.configuredModel ?? '';
   const [draft, setDraft] = useState('');
   const [switching, setSwitching] = useState(false);
-  const [proposal, setProposal] = useState<{
-    message: string;
-    snapshot: StagedSnapshot;
-  }>();
   const [picking, setPicking] = useState(false);
   function choose(value: string) {
     remember(provider.name, value);
@@ -114,15 +110,8 @@ export function ModelPanel({
     1,
     height - PANE_CHROME_ROWS - inputHeight - Number(busy),
   );
-  const content = proposal
-    ? [
-        'Commit to ' + proposal.snapshot.branch + '?',
-        proposal.message,
-        'All staged files plus requested edits:',
-        ...proposal.snapshot.files.map((path) => JSON.stringify(path)),
-        proposal.snapshot.patch,
-      ].join('\n')
-    : question && !switching
+  const content =
+    question && !switching
       ? 'You:\n' + question + '\n\n' + answer + (failure ? '\n' + failure : '')
       : (editing === 'question'
           ? ''
@@ -155,7 +144,7 @@ export function ModelPanel({
     [content, width],
   );
   const scroll = useScroll(
-    proposal ? 'review' : switching ? 'picker' : question,
+    switching ? 'picker' : question,
     lines.length,
     bodyHeight,
   );
@@ -193,7 +182,9 @@ export function ModelPanel({
         const action = commitRequest(reply);
         if (action) {
           const snapshot = await getStagedSnapshot(action.paths);
-          setProposal({ message: action.message, snapshot });
+          if (controller.signal.aborted) return;
+          await commit(action.message, snapshot);
+          setAnswer('Committed: ' + action.message);
         }
       } catch (error) {
         setFailure(cleanOutput(errorMessage(error)));
@@ -209,16 +200,8 @@ export function ModelPanel({
         close();
         return;
       }
-      if (proposal && input === 'y') {
-        commit(proposal.message, proposal.snapshot);
-        return;
-      }
-      if (proposal && input === 'n') {
-        close();
-        return;
-      }
       if (question && !switching) {
-        if (!proposal && !busy && input === '/') setEditing('question');
+        if (!busy && input === '/') setEditing('question');
         const amount = scrollAmount(input, key, bodyHeight);
         if (amount !== undefined) scroll.scrollBy(amount);
         else if (key.downArrow || input === 'j') scroll.scrollBy(1);
@@ -259,13 +242,7 @@ export function ModelPanel({
   return (
     <Box flexDirection="column" width={width} height={height}>
       <Pane
-        title={
-          proposal
-            ? 'Review commit'
-            : question && !switching
-              ? label
-              : 'Ask a model · ' + label
-        }
+        title={question && !switching ? label : 'Ask a model · ' + label}
         width={width}
         height={height - inputHeight}
         isFocused
@@ -332,17 +309,15 @@ export function ModelPanel({
         />
       ) : (
         <Text wrap="truncate-end">
-          {proposal
-            ? 'y commit · n cancel · ↑/↓ scroll'
-            : question && !switching
-              ? busy
-                ? 'esc/q cancel'
-                : '/ follow up · ↑/↓ scroll · esc/q close'
-              : '↑/↓ CLI · enter ask' +
-                (provider.modelFlag || provider.needsModel
-                  ? ' · m version'
-                  : '') +
-                ' · esc/q close'}
+          {question && !switching
+            ? busy
+              ? 'esc/q cancel'
+              : '/ follow up · ↑/↓ scroll · esc/q close'
+            : '↑/↓ CLI · enter ask' +
+              (provider.modelFlag || provider.needsModel
+                ? ' · m version'
+                : '') +
+              ' · esc/q close'}
         </Text>
       )}
     </Box>

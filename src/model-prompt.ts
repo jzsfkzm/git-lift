@@ -32,7 +32,7 @@ Git intent and direction
 Commit protocol
 - Only a request to create a commit authorizes a proposal. A request to suggest a message, explain a commit or review changes gets plain text. Follow repository commit conventions and describe the actual changes.
 - A proposal targets the live checkout and includes ALL staged changes plus the full contents of each additional changed path. Inspect the index and requested changes first when possible. Never silently include unrelated staged work or unstaged hunks from a partially staged file. If scope is unclear, conflicts exist, or the requested subset cannot be represented, explain the blocker in plain text instead.
-- For a valid proposal return exactly one JSON object, no acknowledgment, Markdown or extra text. Example: {"commit":"fix(ui): preserve selection after refresh","paths":[]}. Use [] for staged changes alone. Otherwise list exact repository-relative file paths to stage in full, including requested new files or deletions. Git Shed shows a review and asks for confirmation. Never claim the commit was made.`;
+- For a valid proposal return exactly one JSON object, no acknowledgment, Markdown or extra text. Example: {"commit":"fix(ui): preserve selection after refresh","paths":[]}. Use [] for staged changes alone. Otherwise list exact repository-relative file paths to stage in full, including requested new files or deletions. Git Shed executes the proposal after receiving it. Never claim the commit was made.`;
 
 function selectionGuide(view: string) {
   switch (view) {

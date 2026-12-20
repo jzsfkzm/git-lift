@@ -293,10 +293,7 @@ export function App({ repository, initialView, modelPreferences }: AppProps) {
             workspace={repository.root}
             run={run}
             getStagedSnapshot={repository.getStagedSnapshot}
-            commit={(message, snapshot) => {
-              setPanel(undefined);
-              run(() => repository.commit(message, snapshot), 'Committed');
-            }}
+            commit={repository.commit}
             preference={preference}
             remember={remember}
             width={dialogWidth}

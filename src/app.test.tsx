@@ -157,7 +157,7 @@ describe('App', () => {
     }
   });
 
-  it('lets a workspace CLI edit a file and request a reviewed commit', async () => {
+  it('commits a workspace CLI edit without another confirmation', async () => {
     await createRepo();
     await repo.write('other', 'unrelated');
     const ui = await renderApp(repo, 'staging');
@@ -171,28 +171,14 @@ describe('App', () => {
       ]),
     });
     try {
-      for (const confirm of ['n', 'y']) {
-        await ui.press('/');
-        await waitFor(() => expect(ui.screen()).toContain('Ask a model'));
-        if (confirm === 'n') await ui.press(keys.enter);
-        await ui.type('edit and commit');
-        await ui.press(keys.enter);
-        await waitFor(() => {
-          expect(ui.screen()).toContain('Review commit');
-          expect(ui.screen()).toContain('fix: edit file');
-          expect(ui.screen()).toContain('+edited');
-        });
-        expect(await repo.git('log', '-1', '--format=%s')).toContain(
-          'first commit',
-        );
-        await ui.press(confirm);
-        if (confirm === 'n') {
-          await waitFor(() => expect(ui.screen()).toContain('Unstaged (2)'));
-          await ui.press(keys.up);
-          await waitFor(() => expect(ui.pane('Diff')).toContain('+edited'));
-        }
-      }
-      await waitFor(() => expect(ui.screen()).toContain('Committed'));
+      await ui.press('/');
+      await waitFor(() => expect(ui.screen()).toContain('Ask a model'));
+      await ui.press(keys.enter);
+      await ui.type('edit and commit');
+      await ui.press(keys.enter);
+      await waitFor(() =>
+        expect(ui.screen()).toContain('Committed: fix: edit file'),
+      );
       expect(await repo.git('log', '-1', '--format=%s')).toContain(
         'fix: edit file',
       );

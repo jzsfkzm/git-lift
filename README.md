@@ -82,9 +82,9 @@ Scroll the answer with ↑/↓ or Page Up/Down. Press `/` to ask a follow-up wit
 
 ### Edit files and commit
 
-Ask the model to commit staged changes from any view. When the CLI returns a commit proposal, Git Shed shows the branch, message, files, and patch. Press `y` to commit or `n` to cancel. All staged changes are included. Git Shed checks the review again before committing and runs the usual Git hooks.
+Ask the model to commit staged changes from any view. When the CLI returns a commit proposal, Git Shed commits it immediately and runs the usual Git hooks. All staged changes are included.
 
-Every prompt runs in the repository root. CLIs with editing tools can modify files immediately. For example, ask it to fix a typo and commit the fix. The proposal can include additional files to stage in full. Cancelling leaves any edits on disk.
+Every prompt runs in the repository root. CLIs with editing tools can modify files immediately. For example, ask it to fix a typo and commit the fix. The proposal can include additional files to stage in full. Closing the dialog leaves any edits on disk.
 
 Git Shed enables editing for Claude Code, Codex, and Gemini. Text-only CLIs can still answer questions and propose commits. Each CLI enforces its own permissions. Git Shed asks the CLI to return a proposal instead of running Git directly. A custom command has your user permissions and can make changes outside this review flow.
 
