@@ -19,7 +19,7 @@ import { useScroll } from './use-scroll.js';
 import type { ViewProps } from './view.js';
 
 export const BRANCHES_HINTS =
-  '←/→ pane · enter checkout · p pull · P push · h all · n new · R rename · d/D delete · m merge';
+  '←/→ pane · enter checkout · f fetch · p pull · P push · h all · n new · R rename · d/D delete · m merge';
 
 /** Commits the graph goes back. Older ones only matter in ancient branches. */
 const GRAPH_LIMIT = 500;
@@ -56,6 +56,7 @@ export function BranchesView({
   run,
   push,
   pull,
+  fetch,
   askModel,
   ask,
   notify,
@@ -379,6 +380,8 @@ export function BranchesView({
             setCommitCursor({ branch: branch?.ref, key: commit.oid });
           }, `Checked out ${commit.hash} (detached HEAD)`);
         }
+      } else if (input === 'f') {
+        fetch();
       } else if (input === 'p') {
         pull();
       } else if (!branch || focus !== 'branches') {

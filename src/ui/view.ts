@@ -7,6 +7,7 @@ import type { Message } from './use-operations.js';
 
 /** What the app gives to whichever view is on screen. */
 export type ViewProps = {
+  fetch: () => void;
   pull: () => void;
   push: (branch: Branch, target: PushTarget) => void;
   askModel: (

@@ -131,6 +131,18 @@ export function App({ repository, initialView, modelPreferences }: AppProps) {
   const [remoteRequest, setRemoteRequest] = useState(0);
   const pushing = useRef<AbortController | null>(null);
   useEffect(() => () => pushing.current?.abort(), []);
+  const fetch: ViewProps['fetch'] = () => {
+    run(async () => {
+      const controller = new AbortController();
+      pushing.current = controller;
+      try {
+        await repository.fetchRemotes(controller.signal);
+        setRemoteRequest((count) => count + 1);
+      } finally {
+        pushing.current = null;
+      }
+    }, 'Fetched remotes');
+  };
   const pull: ViewProps['pull'] = () => {
     run(async () => {
       const controller = new AbortController();
@@ -249,6 +261,7 @@ export function App({ repository, initialView, modelPreferences }: AppProps) {
               run={run}
               push={push}
               pull={pull}
+              fetch={fetch}
               askModel={askModel}
               ask={setPrompt}
               notify={notify}

@@ -716,6 +716,22 @@ describe('BranchesView', () => {
     });
   });
 
+  it('fetches remote changes when f is pressed', async () => {
+    await createBranches();
+    const clone = await cloneTempRepo(repo);
+    others.push(clone);
+    const before = await clone.git('rev-parse', 'HEAD');
+    await repo.write('remote.txt', 'remote');
+    await repo.commitAll('remote change');
+    const ui = await open(clone);
+    await ui.press('f');
+    await waitFor(() => expect(ui.screen()).toContain('Fetched remotes'));
+    expect(await clone.git('rev-parse', 'HEAD')).toBe(before);
+    expect(await clone.git('rev-parse', 'refs/remotes/origin/main')).toBe(
+      await repo.git('rev-parse', 'HEAD'),
+    );
+  });
+
   it('pulls the checked-out branch even when another branch is selected', async () => {
     await createBranches();
     const clone = await cloneTempRepo(repo);

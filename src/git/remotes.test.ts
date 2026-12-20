@@ -119,6 +119,19 @@ describe('remote operations', () => {
     await clone.git('config', 'core.sshCommand', 'sleep 30 #');
   }
 
+  it('fetches remote changes without moving the checked-out branch', async () => {
+    await createClone();
+    const before = await clone.git('rev-parse', 'HEAD');
+    await origin.write('remote.txt', 'remote');
+    await origin.commitAll('remote change');
+    const repository = await openRepository(clone.dir);
+    await repository.fetchRemotes(AbortSignal.timeout(10000));
+    expect(await clone.git('rev-parse', 'HEAD')).toBe(before);
+    expect(await clone.git('rev-parse', 'refs/remotes/origin/main')).toBe(
+      await origin.git('rev-parse', 'HEAD'),
+    );
+  });
+
   it('pulls fast-forward changes and rejects divergent history', async () => {
     await createClone();
     await origin.write('remote.txt', 'remote');
