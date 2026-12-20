@@ -169,18 +169,26 @@ export function BranchesView({
     () => visible.map((candidate) => candidate.oid),
     [visible],
   );
-  // The work on the branch that is checked out is shown in full, the rest
-  // only as far as it gives the graph its shape.
+  const base = useMemo(() => baseBranchOf(all ?? []), [all]);
+  // Show checked-out topic work in full, but collapse the base branch too.
   const checkedOut = visible.find((candidate) => candidate.current);
+  const isBase =
+    checkedOut &&
+    base &&
+    (checkedOut.ref === base.ref ||
+      checkedOut.upstream === base.ref ||
+      (base.kind === 'remote' && base.name.endsWith(`/${checkedOut.name}`)));
   const graphRows = useMemo(
     () =>
       isCollapsed && focus === 'branches'
         ? collapseGraph(
             trimGraph(history, tips),
-            checkedOut && ownCommits(history, checkedOut.oid, tips),
+            checkedOut && !isBase
+              ? ownCommits(history, checkedOut.oid, tips)
+              : undefined,
           )
         : history,
-    [history, tips, checkedOut, isCollapsed, focus],
+    [history, tips, checkedOut, isBase, isCollapsed, focus],
   );
 
   // The list goes by the graph, so the two change together. Until the graph
@@ -221,7 +229,6 @@ export function BranchesView({
 
   // How far each branch is from the base: it is of no use for the list, and
   // an older git cannot tell, so it comes in on its own and may not come.
-  const base = useMemo(() => baseBranchOf(all ?? []), [all]);
   const baseRef = base?.ref;
   const loadDistances = useMemo(
     () => (baseRef ? () => repository.getDistances(baseRef) : undefined),

@@ -619,6 +619,23 @@ describe('BranchesView', () => {
       });
     });
 
+    it('collapses commits when the base branch is checked out', async () => {
+      await createLongHistory();
+      await repo.git('switch', '--quiet', 'main');
+      const ui = await open();
+
+      await waitFor(() => {
+        const rows = ui.pane('Graph · main').join('\n');
+        expect(rows).toContain('38 commits');
+        expect(rows).not.toContain('commit 39');
+      });
+
+      await ui.press('c');
+      await waitFor(() => {
+        expect(ui.pane('Graph · main').join('\n')).toContain('commit 39');
+      });
+    });
+
     it('shows every commit on c, and collapses them again on the next', async () => {
       await createLongHistory();
       const ui = await open();
