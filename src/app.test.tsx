@@ -157,6 +157,43 @@ describe('App', () => {
     }
   });
 
+  it('reviews a split plan before committing and allows exclusions', async () => {
+    await createRepo();
+    await repo.write('first', 'one');
+    await repo.write('second', 'two');
+    const ui = await renderApp(repo, 'staging');
+    await waitFor(() => expect(ui.screen()).toContain('Unstaged (2)'));
+    await waitFor(() => expect(ui.pane('Diff')).toContain('+one'));
+    const env = jest.replaceProperty(process, 'env', {
+      ...process.env,
+      GIT_LIFT_MODEL: JSON.stringify([
+        process.execPath,
+        '-e',
+        "console.log(JSON.stringify({commits:[{commit:'feat: first',paths:['first']},{commit:'fix: second',paths:['second']}]}))",
+      ]),
+    });
+    try {
+      await ui.press('/');
+      await waitFor(() => expect(ui.screen()).toContain('Ask a model'));
+      await ui.press(keys.enter);
+      await ui.type('split into commits');
+      await ui.press(keys.enter);
+      await waitFor(() => expect(ui.screen()).toContain('Review commits'));
+      expect(await repo.git('status', '--short')).toBe('?? first\n?? second\n');
+      await ui.press('x');
+      await waitFor(() => expect(ui.screen()).toContain('Commit 1/1'));
+      await ui.press(keys.enter);
+      await waitFor(() =>
+        expect(ui.screen()).toContain('1 of 1 commits created'),
+      );
+      expect(await repo.git('log', '-1', '--format=%s')).toBe('fix: second\n');
+      await waitFor(() => expect(ui.screen()).toContain('pgup/pgdn scroll'));
+      expect(await repo.git('status', '--short')).toBe('?? first\n');
+    } finally {
+      env.restore();
+    }
+  });
+
   it('commits a workspace CLI edit without another confirmation', async () => {
     await createRepo();
     await repo.write('other', 'unrelated');

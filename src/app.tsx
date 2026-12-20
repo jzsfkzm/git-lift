@@ -355,6 +355,8 @@ export function App({ repository, initialView, modelPreferences }: AppProps) {
             {...panel}
             workspace={repository.root}
             run={run}
+            reviewPlan={repository.reviewPlan}
+            commitPlan={repository.commitPlan}
             getStagedSnapshot={repository.getStagedSnapshot}
             commit={repository.commit}
             preference={preference}

@@ -13,6 +13,8 @@ export type RunGitOptions = {
   signal?: AbortSignal;
   /** Optional non-interactive input, such as a patch for git apply. */
   input?: string;
+  /** Isolate a proposed commit from unrelated staged changes. */
+  indexFile?: string;
 };
 
 /** Runs git inside one repository and resolves with its stdout. */
@@ -84,7 +86,11 @@ export function runGit(
 
     const child = spawn('git', args, {
       cwd: options.cwd,
-      env: { ...process.env, ...NON_INTERACTIVE },
+      env: {
+        ...process.env,
+        ...NON_INTERACTIVE,
+        ...(options.indexFile && { GIT_INDEX_FILE: options.indexFile }),
+      },
       // A session of its own has no terminal. The programs git starts (ssh
       // for a passphrase, gpg, a hook) ask there whatever the environment
       // says, and would do it on top of the UI.

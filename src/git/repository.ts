@@ -1,3 +1,4 @@
+import { createCommitPlans, type CommitPlans } from './commit-plan.js';
 import { createBranchOperations, type BranchOperations } from './branches.js';
 import { createHistoryOperations, type HistoryOperations } from './history.js';
 import { createRemoteOperations, type RemoteOperations } from './remotes.js';
@@ -9,7 +10,8 @@ import { createStashOperations, type StashOperations } from './stashes.js';
 export type Repository = {
   /** Absolute path of the working tree's top-level directory. */
   readonly root: string;
-} & StagingOperations &
+} & CommitPlans &
+  StagingOperations &
   BranchOperations &
   HistoryOperations &
   StashOperations &
@@ -30,14 +32,16 @@ export async function openRepository(cwd: string): Promise<Repository> {
     (...args) =>
       runGit(args, { cwd: root, signal });
 
+  const staging = createStagingOperations(git, (input) =>
+    runGit(['apply', '--cached', '--whitespace=nowarn', '-'], {
+      cwd: root,
+      input,
+    }),
+  );
   return {
     root,
-    ...createStagingOperations(git, (input) =>
-      runGit(['apply', '--cached', '--whitespace=nowarn', '-'], {
-        cwd: root,
-        input,
-      }),
-    ),
+    ...staging,
+    ...createCommitPlans(root, git, staging),
     ...createBranchOperations(git),
     ...createHistoryOperations(git),
     ...createStashOperations(git),

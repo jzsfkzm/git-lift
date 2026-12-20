@@ -78,7 +78,14 @@ export function createStagingOperations(
     // Git has nothing to compare an untracked file with, so compare it
     // with an empty file to get it as a patch that adds every line.
     try {
-      return await gitWithPaths(...DIFF, '--no-index', '--', '/dev/null', path);
+      return await gitWithPaths(
+        ...DIFF,
+        '--full-index',
+        '--no-index',
+        '--',
+        '/dev/null',
+        path,
+      );
     } catch (error) {
       // With --no-index, status 1 means "they differ", which they always
       // do. It is also the status of a real failure, which says why.
@@ -163,7 +170,7 @@ export function createStagingOperations(
     }
 
     if (file.index !== '?') {
-      return gitWithPaths(...DIFF, '--', file.path);
+      return gitWithPaths(...DIFF, '--full-index', '--', file.path);
     }
 
     return untrackedDiff(file.path);

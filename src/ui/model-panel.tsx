@@ -1,3 +1,6 @@
+import { commitRequest } from '../commit-request.js';
+import type { CommitPlans, Plan } from '../git/commit-plan.js';
+import { CommitReview } from './commit-review.js';
 import { Box, Text, useInput } from 'ink';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import wrap from 'wrap-ansi';
@@ -44,6 +47,8 @@ export function ModelPanel({
   context,
   workspace,
   run,
+  reviewPlan,
+  commitPlan,
   getStagedSnapshot,
   commit,
   choices,
@@ -58,6 +63,8 @@ export function ModelPanel({
   context: ModelContext;
   workspace: string;
   run: ViewProps['run'];
+  reviewPlan: CommitPlans['reviewPlan'];
+  commitPlan: CommitPlans['commitPlan'];
   getStagedSnapshot: StagingOperations['getStagedSnapshot'];
   commit: (message: string, snapshot: StagedSnapshot) => Promise<void>;
   choices: Provider[];
@@ -78,6 +85,8 @@ export function ModelPanel({
   const provider = choices[index]!;
   const model =
     preference.models.get(provider.name) ?? provider.configuredModel ?? '';
+  const [plan, setPlan] = useState<Plan>();
+  const [committing, setCommitting] = useState(false);
   const [draft, setDraft] = useState('');
   const [switching, setSwitching] = useState(false);
   const [picking, setPicking] = useState(false);
@@ -186,7 +195,10 @@ export function ModelPanel({
           reply
         ).slice(-32000);
         const action = commitRequest(reply);
-        if (action) {
+        if (action?.groups) {
+          const review = await reviewPlan(action.groups);
+          if (!controller.signal.aborted) setPlan(review);
+        } else if (action) {
           const snapshot = await getStagedSnapshot(action.paths);
           if (controller.signal.aborted) return;
           await commit(action.message, snapshot);
@@ -238,9 +250,47 @@ export function ModelPanel({
     },
     {
       isActive:
-        !picking && (!editing || (editing === 'question' && !!question)),
+        !plan &&
+        !committing &&
+        !picking &&
+        (!editing || (editing === 'question' && !!question)),
     },
   );
+  if (plan)
+    return (
+      <CommitReview
+        plan={plan}
+        width={width}
+        height={height}
+        cancel={() => {
+          setPlan(undefined);
+          setAnswer('Commit plan cancelled.');
+        }}
+        approve={(approved) => {
+          run(async () => {
+            setPlan(undefined);
+            setEditing(undefined);
+            setCommitting(true);
+            let completed = 0;
+            const summary = () =>
+              completed + ' of ' + approved.groups.length + ' commits created';
+            setAnswer(summary());
+            try {
+              await commitPlan(approved, (count) => {
+                completed = count;
+                setAnswer(summary());
+              });
+            } catch (error) {
+              setFailure('Stopped. ' + cleanOutput(errorMessage(error)));
+            } finally {
+              history.current += '\n' + summary();
+              setCommitting(false);
+              setEditing('question');
+            }
+          });
+        }}
+      />
+    );
   if (picking)
     return (
       <VersionPicker
@@ -329,7 +379,9 @@ export function ModelPanel({
       ) : (
         <Text wrap="truncate-end">
           {question && !switching
-            ? 'esc/q cancel'
+            ? committing
+              ? 'Committing…'
+              : 'esc/q cancel'
             : '↑/↓ CLI · enter ask' +
               (provider.modelFlag || provider.needsModel
                 ? ' · m version'
@@ -417,33 +469,4 @@ function VersionPicker({
       </Text>
     </Box>
   );
-}
-
-function commitRequest(reply: string) {
-  let action: unknown;
-  try {
-    action = JSON.parse(
-      reply
-        .trim()
-        .replace(/^```(?:json)?\s*/, '')
-        .replace(/\s*```$/, ''),
-    );
-  } catch {
-    return;
-  }
-  if (
-    !action ||
-    typeof action !== 'object' ||
-    !('commit' in action) ||
-    typeof action.commit !== 'string' ||
-    !action.commit.trim()
-  )
-    return;
-  const paths = 'paths' in action ? action.paths : [];
-  if (
-    !Array.isArray(paths) ||
-    !paths.every((path: unknown) => typeof path === 'string')
-  )
-    throw new Error('Invalid commit paths');
-  return { message: action.commit.trim(), paths };
 }
