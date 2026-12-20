@@ -5,6 +5,7 @@ import type { StagedSnapshot, StagingOperations } from '../git/staging.js';
 import type { ViewProps } from './view.js';
 import { errorMessage } from '../error-message.js';
 import { cleanOutput, listModels, runModel, type Provider } from '../models.js';
+import type { ModelUsage } from '../model-usage.js';
 import { moveSelection, scrollAmount } from './navigation.js';
 import { Pane, PANE_CHROME_ROWS } from './pane.js';
 import { PromptLine } from './prompt.js';
@@ -48,6 +49,8 @@ export function ModelPanel({
   choices,
   preference,
   remember,
+  updateUsage,
+  refreshUsage,
   width,
   height,
   close,
@@ -60,6 +63,8 @@ export function ModelPanel({
   choices: Provider[];
   preference: { name: string; models: Map<string, string> };
   remember: (name: string, model: string) => void;
+  updateUsage: (usage: ModelUsage) => void;
+  refreshUsage: () => void;
   width: number;
   height: number;
   close: () => void;
@@ -170,6 +175,7 @@ export function ModelPanel({
             setAnswer(text);
           },
           workspace,
+          updateUsage,
         );
         if (controller.signal.aborted) return;
         history.current = (
@@ -189,6 +195,7 @@ export function ModelPanel({
       } catch (error) {
         setFailure(cleanOutput(errorMessage(error)));
       } finally {
+        if (provider.name === 'Codex') refreshUsage();
         setBusy(false);
       }
     }

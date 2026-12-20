@@ -80,6 +80,8 @@ The question box grows as you type and wraps long text. Press Enter to send, or 
 
 Scroll the answer with ↑/↓ or Page Up/Down. Press `/` to ask a follow-up with the same patch and up to 32,000 characters of recent conversation. Esc closes the dialog and cancels any running request. Outside text fields, `q` does the same. From the main view, Esc or `q` quits Git Shed. Requests time out after three minutes.
 
+The main window shows session and weekly usage above the help line at the bottom right for Codex and Claude when available. Usage is hidden while a prompt, message, or operation needs that space. Each pair is the percentage of time remaining in the window and the percentage of the usage allowance remaining. Claude reports usage during a request. Gemini shows when quota information is unavailable. A question mark means the provider has not reported a value or the window has expired.
+
 ### Edit files and commit
 
 Ask the model to commit staged changes from any view. When the CLI returns a commit proposal, Git Shed commits it immediately and runs the usual Git hooks. All staged changes are included.

@@ -5,6 +5,7 @@ import {
   type Provider,
 } from './models.js';
 import { errorMessage } from './error-message.js';
+import { readCodexUsage, usageWindow, type ModelUsage } from './model-usage.js';
 import type { ModelContext } from './model-prompt.js';
 import { ModelPanel } from './ui/model-panel.js';
 import { Working } from './ui/working.js';
@@ -49,6 +50,36 @@ export function App({ repository, initialView, modelPreferences }: AppProps) {
   const [preference, setPreference] = useState(() =>
     readPreference(modelPreferences),
   );
+  const [usageProvider, setUsageProvider] = useState<Provider | undefined>(
+    () => {
+      try {
+        const available = providers();
+        return (
+          available.find((item) => item.name === preference.name) ??
+          available[0]
+        );
+      } catch {
+        return undefined;
+      }
+    },
+  );
+  const [usage, setUsage] = useState<ModelUsage>({});
+  const [usageRevision, setUsageRevision] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!interactive || usageProvider?.name !== 'Codex') return;
+    const controller = new AbortController();
+    void readCodexUsage(usageProvider.command, controller.signal).then(
+      (value) => {
+        if (!controller.signal.aborted) setUsage(value);
+      },
+    );
+    return () => controller.abort();
+  }, [interactive, usageProvider, usageRevision]);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 30000);
+    return () => clearInterval(timer);
+  }, []);
   function remember(name: string, model: string) {
     const next = { name, models: new Map(preference.models).set(name, model) };
     setPreference(next);
@@ -212,27 +243,59 @@ export function App({ repository, initialView, modelPreferences }: AppProps) {
         );
       })}
 
-      <Box flexDirection="column" height={messageRows} paddingX={1}>
-        {prompt ? (
-          <PromptLine
-            prompt={prompt}
-            onClose={() => {
-              setPrompt(undefined);
-            }}
-          />
-        ) : busy && !panel ? (
-          <Working />
-        ) : (
-          messageLines.map((line, index) => (
-            <Text
-              key={index}
-              color={shown?.kind === 'error' ? 'red' : 'green'}
-              wrap="truncate-end"
-            >
-              {line}
-            </Text>
-          ))
-        )}
+      <Box height={messageRows} paddingX={1} alignItems="flex-end">
+        <Box flexDirection="column" flexGrow={1} flexShrink={1}>
+          {prompt ? (
+            <PromptLine
+              prompt={prompt}
+              onClose={() => {
+                setPrompt(undefined);
+              }}
+            />
+          ) : busy && !panel ? (
+            <Working />
+          ) : (
+            messageLines.map((line, index) => (
+              <Text
+                key={index}
+                color={shown?.kind === 'error' ? 'red' : 'green'}
+                wrap="truncate-end"
+              >
+                {line}
+              </Text>
+            ))
+          )}
+        </Box>
+        {interactive &&
+          !prompt &&
+          !shown &&
+          !busy &&
+          usageProvider &&
+          ['Codex', 'Claude', 'Gemini'].includes(usageProvider.name) && (
+            <Box flexShrink={0} marginLeft={1}>
+              <Text dimColor wrap="truncate-end">
+                {usageProvider.name === 'Gemini' ? (
+                  'Quota unavailable'
+                ) : (
+                  <>
+                    {(['session', 'weekly'] as const).map((name, index) => {
+                      const window = usageWindow(usage[name], now / 1000);
+                      return (
+                        <Text key={name}>
+                          {index ? ' ' : ''}
+                          {name}: {window.time}/
+                          <Text color={window.color} dimColor={!window.color}>
+                            {window.tokens}
+                          </Text>
+                        </Text>
+                      );
+                    })}
+                    {' [time/tokens]'}
+                  </>
+                )}
+              </Text>
+            </Box>
+          )}
       </Box>
 
       {interactive && (
@@ -295,7 +358,22 @@ export function App({ repository, initialView, modelPreferences }: AppProps) {
             getStagedSnapshot={repository.getStagedSnapshot}
             commit={repository.commit}
             preference={preference}
-            remember={remember}
+            remember={(name, model) => {
+              remember(name, model);
+              const selected = panel.choices.find((item) => item.name === name);
+              if (
+                selected &&
+                (selected.name !== usageProvider?.name ||
+                  selected.command !== usageProvider.command)
+              ) {
+                setUsage({});
+                setUsageProvider(selected);
+              }
+            }}
+            updateUsage={(value) =>
+              setUsage((previous) => ({ ...previous, ...value }))
+            }
+            refreshUsage={() => setUsageRevision((value) => value + 1)}
             width={dialogWidth}
             height={dialogHeight}
             close={() => setPanel(undefined)}

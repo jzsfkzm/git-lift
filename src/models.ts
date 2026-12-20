@@ -1,4 +1,5 @@
 import { execFile, spawn } from 'node:child_process';
+import { claudeUsage, type ModelUsage } from './model-usage.js';
 import {
   accessSync,
   constants,
@@ -226,6 +227,7 @@ export async function runModel(
   signal: AbortSignal,
   update: (text: string) => void,
   workspace: string,
+  updateUsage?: (usage: ModelUsage) => void,
 ) {
   signal.throwIfAborted();
   const template = provider.args;
@@ -257,6 +259,14 @@ export async function runModel(
           const line = pending.slice(0, newline);
           pending = pending.slice(newline + 1);
           if (!line.trim()) continue;
+          if (provider.outputFormat === 'claude' && updateUsage) {
+            try {
+              const usage = claudeUsage(JSON.parse(line));
+              if (usage) updateUsage(usage);
+            } catch {
+              // Ignore malformed stream events.
+            }
+          }
           const text = streamedText(line, provider.outputFormat);
           if (text) output += (output ? '\n\n' : '') + text;
         }
