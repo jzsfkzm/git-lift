@@ -636,6 +636,54 @@ describe('BranchesView', () => {
       });
     });
 
+    it('shows unpushed commits on the checked-out base branch', async () => {
+      repo = await createTempRepo();
+      addCommits(1, 4);
+      const clone = await cloneTempRepo(repo);
+      others.push(clone);
+      for (const step of [1, 2, 3]) {
+        await clone.git(
+          'commit',
+          '--quiet',
+          '--allow-empty',
+          '-m',
+          `local ${step}`,
+        );
+      }
+      const ui = await open(clone);
+      await waitFor(() => {
+        const rows = ui.pane('Graph').join('\n');
+        for (const step of [1, 2, 3]) {
+          expect(rows).toContain(`local ${step}`);
+        }
+      });
+    });
+
+    it('collapses unpushed commits on a branch that is not checked out', async () => {
+      repo = await createTempRepo();
+      addCommits(1, 4);
+      const clone = await cloneTempRepo(repo);
+      others.push(clone);
+      for (const step of [1, 2, 3]) {
+        await clone.git(
+          'commit',
+          '--quiet',
+          '--allow-empty',
+          '-m',
+          `local ${step}`,
+        );
+      }
+      await clone.git('switch', '--quiet', '--create', 'other', 'origin/main');
+
+      const ui = await open(clone);
+      await waitFor(() => {
+        const rows = ui.pane('Graph').join('\n');
+        expect(rows).toContain('local 3');
+        expect(rows).toContain('2 commits');
+        expect(rows).not.toContain('local 2');
+      });
+    });
+
     it('shows every commit on c, and collapses them again on the next', async () => {
       await createLongHistory();
       const ui = await open();

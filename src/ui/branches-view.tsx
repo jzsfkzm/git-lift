@@ -2,6 +2,7 @@ import { Box, Text, useInput } from 'ink';
 import { useCallback, useMemo, useState } from 'react';
 import type { Branch, Distance } from '../git/branches.js';
 import type { HistoryRow } from '../git/history.js';
+import { createAncestry } from './ancestry.js';
 import { orderBranches } from './branch-order.js';
 import { baseBranchOf, describeDistance, formatDistance } from './distance.js';
 import { DiffView, diffRows } from './diff-view.js';
@@ -178,17 +179,40 @@ export function BranchesView({
     (checkedOut.ref === base.ref ||
       checkedOut.upstream === base.ref ||
       (base.kind === 'remote' && base.name.endsWith(`/${checkedOut.name}`)));
+  const unpushed = useMemo(() => {
+    const ancestry = createAncestry(history);
+    const keep = new Set<string>();
+    if (checkedOut?.kind === 'local' && checkedOut.upstream) {
+      const upstream = visible.find(
+        (branch) => branch.ref === checkedOut.upstream,
+      );
+      if (
+        !upstream ||
+        !ancestry.has(checkedOut.oid) ||
+        !ancestry.has(upstream.oid)
+      )
+        return keep;
+      const pushed = ancestry.of(upstream.oid);
+      for (const oid of ancestry.of(checkedOut.oid)) {
+        if (!pushed.has(oid)) keep.add(oid);
+      }
+    }
+    return keep;
+  }, [history, visible, checkedOut]);
   const graphRows = useMemo(
     () =>
       isCollapsed && focus === 'branches'
         ? collapseGraph(
             trimGraph(history, tips),
-            checkedOut && !isBase
-              ? ownCommits(history, checkedOut.oid, tips)
-              : undefined,
+            new Set([
+              ...unpushed,
+              ...(checkedOut && !isBase
+                ? ownCommits(history, checkedOut.oid, tips)
+                : []),
+            ]),
           )
         : history,
-    [history, tips, checkedOut, isBase, isCollapsed, focus],
+    [history, tips, checkedOut, isBase, isCollapsed, focus, unpushed],
   );
 
   // The list goes by the graph, so the two change together. Until the graph
