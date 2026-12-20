@@ -4,7 +4,7 @@ import type { Branch, Distance } from '../git/branches.js';
 import type { HistoryRow } from '../git/history.js';
 import { orderBranches } from './branch-order.js';
 import { baseBranchOf, describeDistance, formatDistance } from './distance.js';
-import { DiffView, diffLines } from './diff-view.js';
+import { DiffView, diffRows } from './diff-view.js';
 import { judgeBranches } from './branch-visibility.js';
 import { collapseGraph } from './graph-collapse.js';
 import { GraphLine } from './graph.js';
@@ -287,7 +287,7 @@ export function BranchesView({
   const diff = useLoader(loadDiff, revision);
   const diffScroll = useScroll(
     selectedKey ?? '',
-    diffLines(diff.value ?? '').length,
+    diffRows(diff.value ?? '', diffWidth - 4).length,
     listHeight,
   );
   const scroll = useScroll(
@@ -538,6 +538,7 @@ export function BranchesView({
         ) : (
           <DiffView
             text={diff.value ?? ''}
+            width={diffWidth - 4}
             offset={diffScroll.offset}
             height={listHeight}
           />

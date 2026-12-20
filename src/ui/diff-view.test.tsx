@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from '@jest/globals';
 import { cleanup } from 'ink-testing-library';
 import { Box } from 'ink';
 import { renderUi } from '../test/render-ui.js';
-import { classifyDiff, diffLines, DiffView } from './diff-view.js';
+import { classifyDiff, diffLines, diffRows, DiffView } from './diff-view.js';
 
 afterEach(cleanup);
 
@@ -92,7 +92,7 @@ describe('DiffView', () => {
   const view = (offset: number, height: number) =>
     renderUi(
       <Box flexDirection="column">
-        <DiffView text={PATCH} offset={offset} height={height} />
+        <DiffView text={PATCH} offset={offset} height={height} width={80} />
       </Box>,
     );
 
@@ -106,5 +106,28 @@ describe('DiffView', () => {
 
   it('expands tabs', () => {
     expect(view(8, 1).screen()).toBe('     indented');
+  });
+});
+
+describe('diffRows', () => {
+  it('wraps long lines without losing spaces and retains patch line numbers', () => {
+    expect(diffRows('@@ hunk\n+abc  defgh\n-last\n', 5)).toEqual([
+      { text: '@@ ', row: 0, kind: 'hunk' },
+      { text: 'hunk', row: 0, kind: 'hunk' },
+      { text: '+abc ', row: 1, kind: 'added' },
+      { text: ' ', row: 1, kind: 'added' },
+      { text: 'defgh', row: 1, kind: 'added' },
+      { text: '-last', row: 2, kind: 'removed' },
+    ]);
+  });
+
+  it('only splits words that are wider than the pane', () => {
+    expect(
+      diffRows('+one two three toolong', 7).map((row) => row.text),
+    ).toEqual(['+one ', 'two ', 'three ', 'toolong']);
+    expect(diffRows('+abcdefgh', 5).map((row) => row.text)).toEqual([
+      '+abcd',
+      'efgh',
+    ]);
   });
 });

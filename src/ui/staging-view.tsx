@@ -6,7 +6,7 @@ import {
   hasUnstagedChanges,
   type FileStatus,
 } from '../git/status.js';
-import { diffLines, DiffView } from './diff-view.js';
+import { diffRows, DiffView } from './diff-view.js';
 import { moveSelection, scrollAmount } from './navigation.js';
 import { Pane, PANE_CHROME_ROWS } from './pane.js';
 import { SelectList } from './select-list.js';
@@ -105,17 +105,19 @@ export function StagingView({
   const listWidth = Math.min(42, Math.floor(width / 4));
   const diffHeight = Math.max(0, height - PANE_CHROME_ROWS);
   const visibleRows = Math.max(1, diffHeight - Number(inDiff));
-  const diffLineCount = useMemo(
-    () => diffLines(diff.value ?? '').length,
-    [diff.value],
+  const rows = useMemo(
+    () => diffRows(diff.value ?? '', width - 2 * listWidth - 4),
+    [diff.value, width, listWidth],
   );
+  const diffLineCount = rows.length;
+  const screenRow = (row: number) => rows.findIndex((item) => item.row === row);
   const scroll = useScroll(fileKey, diffLineCount, visibleRows);
 
   const offset =
     inDiff && target
       ? Math.max(
-          target.row - visibleRows + 1,
-          Math.min(scroll.offset, target.row),
+          screenRow(target.row) - visibleRows + 1,
+          Math.min(scroll.offset, screenRow(target.row)),
         )
       : scroll.offset;
 
@@ -123,10 +125,12 @@ export function StagingView({
     if (inDiff || !file) return;
     if (
       !target ||
-      target.row < scroll.offset ||
-      target.row >= scroll.offset + visibleRows
+      screenRow(target.row) < scroll.offset ||
+      screenRow(target.row) >= scroll.offset + visibleRows
     ) {
-      const first = targets.findIndex((item) => item.row >= scroll.offset);
+      const first = targets.findIndex(
+        (item) => screenRow(item.row) >= scroll.offset,
+      );
       setCursor(first < 0 ? Math.max(0, targets.length - 1) : first);
     }
     setInDiff(true);
@@ -167,7 +171,10 @@ export function StagingView({
             );
           setCursor(next);
           scroll.scrollBy(
-            offset - scroll.offset + targets[next]!.row - target.row,
+            offset -
+              scroll.offset +
+              screenRow(targets[next]!.row) -
+              screenRow(target.row),
           );
         } else if (input === ' ' || key.return || input === 'h') {
           const patch = diff.value;
@@ -286,6 +293,7 @@ export function StagingView({
         ) : (
           <DiffView
             text={diff.value ?? ''}
+            width={width - 2 * listWidth - 4}
             offset={offset}
             height={visibleRows}
             selectedRow={inDiff ? target?.row : undefined}

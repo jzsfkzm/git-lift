@@ -1,5 +1,6 @@
 import { Text } from 'ink';
 import { useMemo } from 'react';
+import wrap from 'wrap-ansi';
 
 export type DiffLineKind = 'header' | 'hunk' | 'added' | 'removed' | 'context';
 
@@ -52,6 +53,7 @@ export type DiffViewProps = {
   /** Rows available. */
   height: number;
   selectedRow?: number;
+  width: number;
 };
 
 /** Splits a patch into the lines `DiffView` shows. */
@@ -64,25 +66,46 @@ export function diffLines(text: string): string[] {
   return lines;
 }
 
-/** Shows `height` lines of a patch from `offset` on, colored like git does. */
-export function DiffView({ text, offset, height, selectedRow }: DiffViewProps) {
-  const lines = useMemo(() => diffLines(text), [text]);
-  const kinds = useMemo(() => classifyDiff(lines), [lines]);
+/** Wrap patch lines into terminal rows while retaining their original indices. */
+export function diffRows(text: string, width: number) {
+  const lines = diffLines(text);
+  const kinds = classifyDiff(lines);
+  return lines.flatMap((line, row) =>
+    wrap(
+      line.replaceAll('\t', '    ').replaceAll('\r', '') || ' ',
+      Math.max(1, width),
+      {
+        hard: true,
+        trim: false,
+        wordWrap: true,
+      },
+    )
+      .split('\n')
+      .map((text) => ({
+        text,
+        row,
+        kind: kinds[row] ?? 'context',
+      })),
+  );
+}
 
-  return lines.slice(offset, offset + height).map((line, index) => {
-    const number = offset + index;
-
-    return (
-      <Text
-        key={number}
-        inverse={number === selectedRow}
-        wrap="truncate-end"
-        {...COLORS[kinds[number] ?? 'context']}
-      >
-        {/* A tab would not take the width the layout assumes, and an empty
-            row would collapse. */}
-        {line.replaceAll('\t', '    ').replaceAll('\r', '') || ' '}
-      </Text>
-    );
-  });
+/** Shows terminal rows of a patch from `offset` on, colored like git does. */
+export function DiffView({
+  text,
+  offset,
+  height,
+  selectedRow,
+  width,
+}: DiffViewProps) {
+  const rows = useMemo(() => diffRows(text, width), [text, width]);
+  return rows.slice(offset, offset + height).map((line, index) => (
+    <Text
+      key={offset + index}
+      inverse={line.row === selectedRow}
+      wrap="truncate-end"
+      {...COLORS[line.kind]}
+    >
+      {line.text || ' '}
+    </Text>
+  ));
 }

@@ -1,7 +1,7 @@
 import { Box, Text, useInput } from 'ink';
 import { useCallback, useMemo, useState } from 'react';
 import type { Stash } from '../git/stashes.js';
-import { diffLines, DiffView } from './diff-view.js';
+import { diffRows, DiffView } from './diff-view.js';
 import { formatAge } from './format-age.js';
 import { moveSelection, scrollAmount } from './navigation.js';
 import { Pane, PANE_CHROME_ROWS } from './pane.js';
@@ -47,8 +47,8 @@ export function StashesView({
   const columns = splitColumns(width);
   const listHeight = Math.max(0, height - PANE_CHROME_ROWS);
   const diffLineCount = useMemo(
-    () => diffLines(diff.value ?? '').length,
-    [diff.value],
+    () => diffRows(diff.value ?? '', columns.right - 4).length,
+    [diff.value, columns.right],
   );
   const scroll = useScroll(oid ?? '', diffLineCount, listHeight);
 
@@ -134,6 +134,7 @@ export function StashesView({
         ) : (
           <DiffView
             text={diff.value ?? ''}
+            width={columns.right - 4}
             offset={scroll.offset}
             height={listHeight}
           />
