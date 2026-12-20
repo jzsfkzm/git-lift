@@ -30,6 +30,23 @@ describe('commit rain', () => {
     expect(playback(commits, 24).date).toBe(50);
   });
 
+  it('keeps varied falling code at terminal width throughout playback', () => {
+    const commits = [
+      { oid: 'one', changedLines: 500, binaryFiles: 0, committedAt: 0 },
+    ];
+    let characters = '';
+    for (const frame of [25, 45, 62, 92, 122, 153]) {
+      for (const row of rainFrame(81, 24, frame, commits)) {
+        const text = row.map((segment) => segment.text).join('');
+        expect(text).toHaveLength(81);
+        characters += text;
+      }
+    }
+    expect(characters).toMatch(/[A-Z]/);
+    expect(characters).toMatch(/[2-9]/);
+    expect(characters).toMatch(/[@#$%&*+=:;]/);
+  });
+
   it('keeps drawing through many loops, including a one-commit repository', () => {
     const one: CommitActivity[] = [
       { oid: 'one', changedLines: 0, binaryFiles: 0, committedAt: 100 },

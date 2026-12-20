@@ -1,14 +1,15 @@
-import { Box, Text } from 'ink';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import chalk from 'chalk';
+import { Box, Transform } from 'ink';
+import { useEffect, useMemo, useState } from 'react';
 import type { CommitActivity } from '../git/history.js';
 import type { Repository } from '../git/repository.js';
 import { errorMessage } from '../error-message.js';
 
-const INTERVAL_MS = 120;
+const INTERVAL_MS = 70;
 const REFRESH_MS = 5000;
 const TRAIL_FRAMES = 100;
 const EMPTY_COMMITS: readonly CommitActivity[] = [];
-const GLYPHS = '日月水火木山人大中天川田';
+const GLYPHS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ@#$%&*+=:;';
 
 type Tone =
   | 'empty'
@@ -21,8 +22,7 @@ type Tone =
   | 'head';
 export type Segment = { tone: Tone; text: string };
 
-function hash(text: string): number {
-  let value = 2166136261;
+function hash(text: string, value = 2166136261): number {
   for (const char of text)
     value = Math.imul(value ^ char.charCodeAt(0), 16777619);
   return value >>> 0;
@@ -73,33 +73,38 @@ export function rainFrame(
 ): Segment[][] {
   const columns = Math.max(0, Math.floor(width));
   const rows = Math.max(0, Math.floor(height));
-  const visible = playback(commits, frame).active;
+  const tick = Math.floor(frame);
   const grid: Segment[][] = Array.from({ length: rows }, () =>
     Array.from({ length: columns }, () => ({ tone: 'empty', text: ' ' })),
   );
-  if (rows === 0 || columns < 2 || !visible.length) return grid;
-  visible.forEach(({ commit, age }) => {
-    // A commit keeps its column throughout the replay, even as others arrive.
+  if (rows === 0 || columns === 0 || !commits.length) return grid;
+  const copies = Math.min(24, Math.max(1, Math.floor(columns / 4)));
+  const phase = ':' + Math.floor(tick / 8);
+  // Newer streams cover older ones. Only compute glyphs for visible cells.
+  for (const { commit, age } of playback(commits, tick).active.reverse()) {
     const seed = hash(commit.oid);
-    const lanes = Math.floor(columns / 2);
-    const copies = Math.min(5, lanes);
     const length = streamLength(commit.changedLines);
     for (let copy = 0; copy < copies; copy++) {
-      const column = ((seed + Math.floor((copy * lanes) / copies)) % lanes) * 2;
-      const speed = 1 + (hash(commit.oid + ':' + copy) % 2);
+      const column = (seed + Math.floor((copy * columns) / copies)) % columns;
+      const key = hash(':' + copy, seed);
+      const speed = 1 + (key % 3);
       const head = Math.floor(age / speed);
-      for (let position = 0; position < length; position++) {
+      const start = Math.max(0, head - rows + 1);
+      const end = Math.min(length, head + 1);
+      const amber = commit.changedLines >= 100 && copy === 0;
+      // Dimmer streams recede into the background; the brightest heads lead.
+      const distant = copy % 3 === 2;
+      for (let position = start; position < end; position++) {
         const row = head - position;
-        if (row < 0 || row >= rows) continue;
-        const amber = commit.changedLines >= 100 && copy === 0;
+        if (grid[row]![column]!.tone !== 'empty') continue;
         const tone: Tone =
-          position === 0
+          position === 0 && !distant
             ? 'head'
-            : position < 3
+            : position < 3 && !distant
               ? amber
                 ? 'amberBright'
                 : 'bright'
-              : position < length * 0.65
+              : position < length * 0.65 && !distant
                 ? amber
                   ? 'amber'
                   : 'trail'
@@ -107,23 +112,11 @@ export function rainFrame(
                   ? 'amberFaint'
                   : 'faint';
         const glyph =
-          GLYPHS[
-            hash(
-              commit.oid +
-                ':' +
-                copy +
-                ':' +
-                position +
-                ':' +
-                Math.floor(frame / 8),
-            ) % GLYPHS.length
-          ]!;
-        const cells = grid[row]!;
-        cells[column] = { tone, text: glyph };
-        cells[column + 1] = { tone, text: '' };
+          GLYPHS[hash(':' + position + phase, key) % GLYPHS.length]!;
+        grid[row]![column] = { tone, text: glyph };
       }
     }
-  });
+  }
   return grid.map((line) => {
     const result: Segment[] = [];
     for (const cell of line) {
@@ -135,16 +128,21 @@ export function rainFrame(
   });
 }
 
-const COLORS: Record<Tone, string | undefined> = {
-  empty: undefined,
-  faint: '#14522b',
-  trail: '#169b4b',
-  bright: '#5cff8e',
-  head: '#e1ffed',
-  amberFaint: '#6f440c',
-  amber: '#d88b22',
-  amberBright: '#ffd17b',
+// Apply color after Ink measures the plain text so layout never parses ANSI codes.
+const styles: Record<Tone, (text: string) => string> = {
+  empty: (text) => text,
+  faint: chalk.hex('#124522'),
+  trail: chalk.hex('#188c3e'),
+  bright: chalk.hex('#58f875'),
+  head: chalk.bold.hex('#e1ffed'),
+  amberFaint: chalk.hex('#6f440c'),
+  amber: chalk.hex('#b7a91c'),
+  amberBright: chalk.hex('#efff64'),
 };
+
+function renderRow(segments: Segment[]) {
+  return segments.map(({ tone, text }) => styles[tone](text)).join('');
+}
 
 type MatrixData = { commits: CommitActivity[]; error?: string };
 export function Matrix({
@@ -160,27 +158,23 @@ export function Matrix({
 }) {
   const [frame, setFrame] = useState(0);
   const [data, setData] = useState<MatrixData>();
-  const initialized = useRef(false);
+  const playing = Boolean(data?.commits.length && !data.error);
   useEffect(() => {
-    const timer = setInterval(
-      () => setFrame((value) => value + 1),
-      INTERVAL_MS,
-    );
+    if (!playing) return;
+    // A slow terminal can miss a tick. Keep motion tied to elapsed time.
+    const start = performance.now();
+    const timer = setInterval(() => {
+      setFrame(Math.round((performance.now() - start) / INTERVAL_MS));
+    }, INTERVAL_MS);
     return () => clearInterval(timer);
-  }, []);
+  }, [playing]);
   useEffect(() => {
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     async function refresh() {
       try {
         const commits = await repository.getCommitActivity();
-        if (!stopped) {
-          if (!initialized.current) {
-            initialized.current = true;
-            setFrame(0);
-          }
-          setData({ commits });
-        }
+        if (!stopped) setData({ commits });
       } catch (error) {
         if (!stopped)
           setData((previous) => ({
@@ -209,22 +203,12 @@ export function Matrix({
   );
   return (
     <Box flexDirection="column" width={width} height={height} overflow="hidden">
-      {data && !data.error && commits.length > 0 && (
-        <>
-          {lines.map((segments, row) => (
-            <Text key={row} wrap="truncate-end">
-              {segments.map((segment, index) => (
-                <Text
-                  key={index}
-                  color={COLORS[segment.tone]}
-                  bold={segment.tone === 'head'}
-                >
-                  {segment.text}
-                </Text>
-              ))}
-            </Text>
-          ))}
-        </>
+      {playing && (
+        <Transform transform={(_, row) => renderRow(lines[row]!)}>
+          {lines
+            .map((line) => line.map(({ text }) => text).join(''))
+            .join('\n')}
+        </Transform>
       )}
     </Box>
   );
