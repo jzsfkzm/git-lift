@@ -4,7 +4,14 @@ An interactive terminal UI for everyday Git operations, inspired by [GitUp](http
 
 ## Getting started
 
-You'll need Git and Node.js 22 or newer. Clone this repository, then install and build it:
+You'll need Git and Node.js 22 or newer. After the first npm release, install the CLI in your project and run it inside a Git repository:
+
+```sh
+npm i git-lift
+npx git-lift
+```
+
+For development, clone this repository, then install and build it:
 
 ```sh
 npm ci
@@ -102,3 +109,11 @@ Git Lift launches commands directly in the repository with your environment. Use
 ## Development
 
 Run `npm run check` for type checking, linting, formatting checks, and tests. Run `npm test` to run the test suite on its own.
+
+## Publishing
+
+Pushes to `main` run the checks, build the CLI and inspect the package before semantic-release publishes to npm. The first release is `1.0.0`. After that, `fix` and `perf` trigger a patch, `feat` triggers a minor release, and a `BREAKING CHANGE:` footer triggers a major release. The largest change since the last version tag wins. Documentation and tooling changes alone skip publication.
+
+Each release gets a Git tag and a GitHub Release with notes generated from the commits. The workflow publishes the version to npm without committing a changelog or version bump back to `main`.
+
+Before the first push, check that you can publish `git-lift` on npm and that GitHub Actions can create version tags. For a new package, set a short-lived npm granular access token with publish access and bypass 2FA as the GitHub Actions secret `NPM_TOKEN`. After the first publish, configure [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/) for GitHub Actions, owner `jzsfkzm`, repository `git-lift`, workflow `release.yml`. Leave the environment blank, remove the secret and revoke the token. If you already own the package, configure trusted publishing directly and ensure the last published commit has its matching `vX.Y.Z` tag before enabling releases.
