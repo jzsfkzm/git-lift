@@ -197,18 +197,26 @@ export function ModelPanel({
       } finally {
         if (provider.name === 'Codex') refreshUsage();
         setBusy(false);
+        if (!controller.signal.aborted) setEditing('question');
       }
     }
     run(execute);
   }
   useInput(
     (input, key) => {
+      if (editing === 'question') {
+        // Leave printable keys and multiline cursor movement to the prompt.
+        const amount = scrollAmount('', key, bodyHeight);
+        if (amount !== undefined) scroll.scrollBy(amount);
+        else if (!draft && key.downArrow) scroll.scrollBy(1);
+        else if (!draft && key.upArrow) scroll.scrollBy(-1);
+        return;
+      }
       if (key.escape || input === 'q') {
         close();
         return;
       }
       if (question && !switching) {
-        if (!busy && input === '/') setEditing('question');
         const amount = scrollAmount(input, key, bodyHeight);
         if (amount !== undefined) scroll.scrollBy(amount);
         else if (key.downArrow || input === 'j') scroll.scrollBy(1);
@@ -228,7 +236,10 @@ export function ModelPanel({
         else choose(model);
       }
     },
-    { isActive: !editing && !picking },
+    {
+      isActive:
+        !picking && (!editing || (editing === 'question' && !!question)),
+    },
   );
   if (picking)
     return (
@@ -298,6 +309,7 @@ export function ModelPanel({
             }}
           />
           <Text dimColor wrap="truncate-end">
+            {question && 'pgup/pgdn scroll · '}
             enter send · alt+enter / ctrl+j newline · tab model · esc cancel
           </Text>
         </Pane>
@@ -317,9 +329,7 @@ export function ModelPanel({
       ) : (
         <Text wrap="truncate-end">
           {question && !switching
-            ? busy
-              ? 'esc/q cancel'
-              : '/ follow up · ↑/↓ scroll · esc/q close'
+            ? 'esc/q cancel'
             : '↑/↓ CLI · enter ask' +
               (provider.modelFlag || provider.needsModel
                 ? ' · m version'

@@ -280,7 +280,7 @@ describe('App', () => {
       GIT_SHED_MODEL: JSON.stringify([
         process.execPath,
         '-e',
-        "const s=require('fs').readFileSync(0,'utf8'); console.log(s.includes('private other file') ? 'wrong patch' : s.includes('Answer: first response') ? 'second response' : s.includes('+selected content') && s.includes('Question: explain') ? 'first response' : 'missing context')",
+        "const s=require('fs').readFileSync(0,'utf8'); console.log(s.includes('private other file') ? 'wrong patch' : s.includes('Answer: first response') ? 'second response\\n' + 'line\\n'.repeat(30) + 'last line' : s.includes('+selected content') && s.includes('Question: explain') ? 'first response' : 'missing context')",
       ]),
     });
     try {
@@ -290,14 +290,20 @@ describe('App', () => {
       await ui.type('explain');
       await ui.press(keys.enter);
       await waitFor(() => expect(ui.screen()).toContain('first response'));
-      await waitFor(() => expect(ui.screen()).toContain('follow up'));
-      await ui.press('/');
+      await waitFor(() => expect(ui.screen()).toContain('pgup/pgdn scroll'));
+      await new Promise((resolve) => setTimeout(resolve, 50));
       await ui.type('why');
+      await waitFor(() => expect(ui.pane('Ask Custom')).toContain('why'));
       await ui.press(keys.enter);
       await waitFor(() => expect(ui.screen()).toContain('second response'));
-      await waitFor(() => expect(ui.screen()).toContain('follow up'));
-      await ui.press('/');
-      await waitFor(() => expect(ui.screen()).toContain('Ask Custom'));
+      await waitFor(() => expect(ui.screen()).toContain('pgup/pgdn scroll'));
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      await ui.type('quick');
+      await ui.press(keys.pageDown);
+      await waitFor(() => {
+        expect(ui.pane('Custom')).toContain('last line');
+        expect(ui.pane('Ask Custom')).toContain('quick');
+      });
       await ui.press(keys.escape);
       await waitFor(() => {
         expect(ui.screen()).not.toContain('second response');
