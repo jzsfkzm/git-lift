@@ -1,4 +1,10 @@
 import { commitRequest } from '../commit-request.js';
+import {
+  newThread,
+  readThreads,
+  saveThreads,
+  type Thread,
+} from '../threads.js';
 import type { CommitPlans, Plan } from '../git/commit-plan.js';
 import { CommitReview } from './commit-review.js';
 import { Box, Text, useInput } from 'ink';
@@ -46,6 +52,7 @@ function modelLabel(provider: Provider, id = ''): string {
 export function ModelPanel({
   context,
   workspace,
+  threadsPath,
   run,
   reviewPlan,
   commitPlan,
@@ -62,6 +69,7 @@ export function ModelPanel({
 }: {
   context: ModelContext;
   workspace: string;
+  threadsPath?: string;
   run: ViewProps['run'];
   reviewPlan: CommitPlans['reviewPlan'];
   commitPlan: CommitPlans['commitPlan'];
@@ -108,7 +116,49 @@ export function ModelPanel({
   const [failure, setFailure] = useState('');
   const [busy, setBusy] = useState(false);
   const request = useRef<AbortController | null>(null);
+  const [storage] = useState(() => {
+    try {
+      return { threads: readThreads(threadsPath), error: '' };
+    } catch (error) {
+      return { threads: [] as Thread[], error: errorMessage(error) };
+    }
+  });
+  const [threads, setThreads] = useState(storage.threads);
+  const [active, setActive] = useState(() => newThread());
+  const [threadPicker, setThreadPicker] = useState(false);
+  const [threadIndex, setThreadIndex] = useState(0);
   const history = useRef('');
+  function updateThread(text: string, title?: string) {
+    history.current = text;
+    const next = {
+      ...active,
+      history: text,
+      title: active.history
+        ? active.title
+        : title?.trim().replace(/\s+/g, ' ').slice(0, 80) || active.title,
+    };
+    setActive(next);
+    const updated = [next, ...threads.filter((item) => item.id !== next.id)];
+    setThreads(updated);
+    if (threadsPath && !storage.error) {
+      try {
+        saveThreads(threadsPath, updated);
+      } catch (error) {
+        setFailure('Could not save threads: ' + errorMessage(error));
+      }
+    } else if (storage.error)
+      setFailure('Could not load threads: ' + storage.error);
+  }
+  function openThread(thread: Thread) {
+    setActive(thread);
+    history.current = thread.history;
+    setQuestion(thread.history ? thread.title : '');
+    setAnswer(thread.history);
+    setFailure(storage.error ? 'Could not load threads: ' + storage.error : '');
+    setDraft('');
+    setThreadPicker(false);
+    setEditing('question');
+  }
   useEffect(() => () => request.current?.abort(), []);
   const inputRows = Math.min(
     Math.max(1, Math.floor(height / 2) - PANE_CHROME_ROWS - 1),
@@ -170,7 +220,7 @@ export function ModelPanel({
     setBusy(true);
     setFailure('');
     setAnswer('');
-    const input = modelPrompt(context, history.current, value);
+    const input = modelPrompt(context, history.current.slice(-32000), value);
     let reply = '';
     async function execute() {
       try {
@@ -187,13 +237,10 @@ export function ModelPanel({
           updateUsage,
         );
         if (controller.signal.aborted) return;
-        history.current = (
-          history.current +
-          '\nQuestion: ' +
-          value +
-          '\nAnswer: ' +
-          reply
-        ).slice(-32000);
+        updateThread(
+          history.current + '\nQuestion: ' + value + '\nAnswer: ' + reply,
+          value,
+        );
         const action = commitRequest(reply);
         if (action?.groups) {
           const review = await reviewPlan(action.groups);
@@ -216,6 +263,11 @@ export function ModelPanel({
   }
   useInput(
     (input, key) => {
+      if (key.ctrl && input === 't' && !busy) {
+        setThreadIndex(0);
+        setThreadPicker(true);
+        return;
+      }
       if (editing === 'question') {
         // Leave printable keys and multiline cursor movement to the prompt.
         const amount = scrollAmount('', key, bodyHeight);
@@ -250,12 +302,25 @@ export function ModelPanel({
     },
     {
       isActive:
+        !threadPicker &&
         !plan &&
         !committing &&
         !picking &&
-        (!editing || (editing === 'question' && !!question)),
+        (!editing || editing === 'question'),
     },
   );
+  if (threadPicker)
+    return (
+      <ThreadPicker
+        threads={threads}
+        index={threadIndex}
+        select={setThreadIndex}
+        width={width}
+        height={height}
+        open={openThread}
+        cancel={() => setThreadPicker(false)}
+      />
+    );
   if (plan)
     return (
       <CommitReview
@@ -283,7 +348,7 @@ export function ModelPanel({
             } catch (error) {
               setFailure('Stopped. ' + cleanOutput(errorMessage(error)));
             } finally {
-              history.current += '\n' + summary();
+              updateThread(history.current + '\n' + summary());
               setCommitting(false);
               setEditing('question');
             }
@@ -360,7 +425,8 @@ export function ModelPanel({
           />
           <Text dimColor wrap="truncate-end">
             {question && 'pgup/pgdn scroll · '}
-            enter send · alt+enter / ctrl+j newline · tab model · esc cancel
+            ctrl+t threads · enter send · alt+enter / ctrl+j newline · tab model
+            · esc cancel
           </Text>
         </Pane>
       ) : editing === 'model' ? (
@@ -467,6 +533,59 @@ function VersionPicker({
       <Text wrap="truncate-end">
         ↑/↓ version · enter select · m custom · esc/q close
       </Text>
+    </Box>
+  );
+}
+
+function ThreadPicker({
+  threads,
+  index,
+  select,
+  width,
+  height,
+  open,
+  cancel,
+}: {
+  threads: Thread[];
+  index: number;
+  select: (index: number) => void;
+  width: number;
+  height: number;
+  open: (thread: Thread) => void;
+  cancel: () => void;
+}) {
+  const options = [null, ...threads];
+  const { start, end } = scrollWindow(
+    options.length,
+    index,
+    Math.max(1, height - PANE_CHROME_ROWS - 1),
+  );
+  useInput((input, key) => {
+    const next = moveSelection(input, key, index, options.length);
+    if (key.escape || input === 'q') cancel();
+    else if (next !== undefined) select(next);
+    else if (key.return) open(options[index] ?? newThread());
+  });
+  return (
+    <Box flexDirection="column" width={width} height={height}>
+      <Pane
+        title="Conversation threads"
+        width={width}
+        height={height - 1}
+        isFocused
+      >
+        {options.slice(start, end).map((thread, i) => (
+          <Text
+            key={thread?.id ?? 'new'}
+            inverse={start + i === index}
+            wrap="truncate-end"
+          >
+            {start + i === index ? '❯ ' : '  '}
+            {thread?.title ?? 'New thread'}
+          </Text>
+        ))}
+      </Pane>
+      <Text wrap="truncate-end">↑/↓ select · enter open · esc cancel</Text>
     </Box>
   );
 }

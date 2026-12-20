@@ -14,6 +14,7 @@ export async function renderApp(
   repo: TempRepo,
   view?: ViewId,
   options: {
+    modelPreferences?: string;
     rows?: number;
     columns?: number;
     overrides?: Partial<Repository>;
@@ -23,10 +24,17 @@ export async function renderApp(
     ...(await openRepository(repo.dir)),
     ...options.overrides,
   };
-  const ui = renderUi(<App repository={repository} initialView={view} />, {
-    rows: options.rows,
-    columns: options.columns,
-  });
+  const ui = renderUi(
+    <App
+      repository={repository}
+      initialView={view}
+      modelPreferences={options.modelPreferences}
+    />,
+    {
+      rows: options.rows,
+      columns: options.columns,
+    },
+  );
 
   return { ...ui, repository };
 }

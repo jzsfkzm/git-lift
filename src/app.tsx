@@ -8,6 +8,7 @@ import { errorMessage } from './error-message.js';
 import { readCodexUsage, usageWindow, type ModelUsage } from './model-usage.js';
 import type { ModelContext } from './model-prompt.js';
 import { ModelPanel } from './ui/model-panel.js';
+import { threadPath } from './threads.js';
 import { Working } from './ui/working.js';
 import { Matrix } from './ui/matrix.js';
 import type { ViewProps } from './ui/view.js';
@@ -354,6 +355,11 @@ export function App({ repository, initialView, modelPreferences }: AppProps) {
           <ModelPanel
             {...panel}
             workspace={repository.root}
+            threadsPath={
+              modelPreferences
+                ? threadPath(modelPreferences, repository.root)
+                : undefined
+            }
             run={run}
             reviewPlan={repository.reviewPlan}
             commitPlan={repository.commitPlan}
