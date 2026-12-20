@@ -139,7 +139,7 @@ export function readCodexUsage(
     send({
       id: 0,
       method: 'initialize',
-      params: { clientInfo: { name: 'git_shed', version: '0.1.0' } },
+      params: { clientInfo: { name: 'git_lift', version: '0.1.0' } },
     });
   });
 }

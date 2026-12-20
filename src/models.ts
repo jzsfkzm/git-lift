@@ -127,7 +127,7 @@ function configuredModel(
 
 export function providers(env = process.env): Provider[] {
   const found: Provider[] = [];
-  const customModel = env.GIT_SHED_MODEL;
+  const customModel = env.GIT_LIFT_MODEL;
   if (customModel) {
     const argv: unknown = JSON.parse(customModel);
     if (
@@ -137,7 +137,7 @@ export function providers(env = process.env): Provider[] {
       !argv[0]
     ) {
       throw new Error(
-        'GIT_SHED_MODEL must be a JSON array like ["my-cli","--print"]',
+        'GIT_LIFT_MODEL must be a JSON array like ["my-cli","--print"]',
       );
     }
     const [command, ...args] = argv as [string, ...string[]];
@@ -396,7 +396,7 @@ export type ModelPreference = { name: string; models: Map<string, string> };
 export function preferencePath() {
   return join(
     process.env.XDG_CONFIG_HOME || join(homedir(), '.config'),
-    'git-shed',
+    'git-lift',
     'models.json',
   );
 }

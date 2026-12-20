@@ -125,7 +125,7 @@ describe('App', () => {
       ...process.env,
       PATH: repo.dir + '/.git',
       ANTHROPIC_MODEL: 'sonnet',
-      GIT_SHED_MODEL: '["custom"]',
+      GIT_LIFT_MODEL: '["custom"]',
     });
     try {
       await ui.press('/', keys.down, keys.enter);
@@ -164,7 +164,7 @@ describe('App', () => {
     await waitFor(() => expect(ui.pane('Diff')).toContain('+unrelated'));
     const env = jest.replaceProperty(process, 'env', {
       ...process.env,
-      GIT_SHED_MODEL: JSON.stringify([
+      GIT_LIFT_MODEL: JSON.stringify([
         process.execPath,
         '-e',
         "require('fs').writeFileSync('file.txt','edited');console.log(JSON.stringify({commit:'fix: edit file',paths:['file.txt']}))",
@@ -200,10 +200,10 @@ describe('App', () => {
     await waitFor(() => expect(ui.pane('Diff')).toContain('+topic work'));
     const env = jest.replaceProperty(process, 'env', {
       ...process.env,
-      GIT_SHED_MODEL: JSON.stringify([
+      GIT_LIFT_MODEL: JSON.stringify([
         process.execPath,
         '-e',
-        "const s=require('fs').readFileSync(0,'utf8');const selection=JSON.parse(s.split('Git Shed selection: ')[1].split('\\n')[0]);console.log([selection.view,selection.checkout.head,selection.selectedBranch].join(' / '))",
+        "const s=require('fs').readFileSync(0,'utf8');const selection=JSON.parse(s.split('Git Lift selection: ')[1].split('\\n')[0]);console.log([selection.view,selection.checkout.head,selection.selectedBranch].join(' / '))",
       ]),
     });
     try {
@@ -222,7 +222,7 @@ describe('App', () => {
     await createRepo();
     const env = jest.replaceProperty(process, 'env', {
       ...process.env,
-      GIT_SHED_MODEL: JSON.stringify([
+      GIT_LIFT_MODEL: JSON.stringify([
         process.execPath,
         '-e',
         "setTimeout(() => console.log('I will explain the selected changes.'), 400); setTimeout(() => console.log('received'), 1200)",
@@ -277,7 +277,7 @@ describe('App', () => {
     await waitFor(() => expect(ui.pane('Diff')).toContain('+selected content'));
     const env = jest.replaceProperty(process, 'env', {
       ...process.env,
-      GIT_SHED_MODEL: JSON.stringify([
+      GIT_LIFT_MODEL: JSON.stringify([
         process.execPath,
         '-e',
         "const s=require('fs').readFileSync(0,'utf8'); console.log(s.includes('private other file') ? 'wrong patch' : s.includes('Answer: first response') ? 'second response\\n' + 'line\\n'.repeat(30) + 'last line' : s.includes('+selected content') && s.includes('Question: explain') ? 'first response' : 'missing context')",
