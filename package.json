@@ -1,5 +1,5 @@
 {
-  "name": "@joco/git-lift",
+  "name": "git-shed",
   "publishConfig": {
     "access": "public"
   },
@@ -9,7 +9,7 @@
   "author": "",
   "type": "module",
   "bin": {
-    "git-lift": "dist/cli.js"
+    "git-shed": "dist/cli.js"
   },
   "files": [
     "dist"
@@ -57,7 +57,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/jzsfkzm/git-lift.git"
+    "url": "git+https://github.com/jzsfkzm/git-shed.git"
   },
   "release": {
     "branches": [

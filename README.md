@@ -1,4 +1,4 @@
-# git-lift
+# git-shed
 
 An interactive terminal UI for everyday Git operations, inspired by [GitUp](https://gitup.co/). Browse branches and their history, stage changes and make commits, and manage stashes without leaving the terminal.
 
@@ -7,8 +7,8 @@ An interactive terminal UI for everyday Git operations, inspired by [GitUp](http
 You'll need Git and Node.js 22 or newer. After the first npm release, install the CLI in your project and run it inside a Git repository:
 
 ```sh
-npm i @joco/git-lift
-npx git-lift
+npm i git-shed
+npx git-shed
 ```
 
 For development, clone this repository, then install and build it:
@@ -21,10 +21,10 @@ npm run build
 From the Git repository you want to work in, run the built CLI (replace the path with the location of your clone):
 
 ```sh
-node /path/to/git-lift/dist/cli.js
+node /path/to/git-shed/dist/cli.js
 ```
 
-For development, run `npm run dev` from the git-lift repository. Use `--help` or `--version` to see the CLI options or version.
+For development, run `npm run dev` from the git-shed repository. Use `--help` or `--version` to see the CLI options or version.
 
 ## Navigation
 
@@ -42,7 +42,7 @@ The bottom of the screen shows the available actions for the current view. Destr
 
 **Branches** shows local branches alongside a graph of their history. The graph includes tracked remote branches and remote default branches; `h` toggles all remote branches, and `c` toggles the full commit history. Select a local branch and press Enter to check it out, `n` to create a branch from it, `R` to rename it, `d` to delete it, or `m` to merge it into the current branch. `D` forces deletion after confirmation. A branch whose upstream was deleted is marked `(remote gone)`.
 
-Press `p` in the branch list to push the selected branch without checking it out. Review the destination and press `y` to push or `n` to cancel. Git Lift uses the tracked remote branch. For a first push, choose a remote if there are several. Git Lift pushes to the same branch name and sets its upstream. Pushes never force updates.
+Press `p` in the branch list to push the selected branch without checking it out. Review the destination and press `y` to push or `n` to cancel. Git Shed uses the tracked remote branch. For a first push, choose a remote if there are several. Git Shed pushes to the same branch name and sets its upstream. Pushes never force updates.
 
 An existing upstream can have a different name: if local `topic` tracks `origin/review`, pushing `topic` updates `review` on `origin`. A push publishes commits; it does not include staged or unstaged changes. If Git rejects the push because the remote has diverged, review and reconcile the histories before trying again.
 
@@ -62,38 +62,38 @@ In **Diff**, use ↑/↓ or `j`/`k` to select a hunk header (`@@`) or an individ
 
 ## Ask a model
 
-Press `/` in Branches, Staging, or Stashes. Choose an installed CLI with ↑/↓ and press Enter. Type a question and press Enter to send it. Git Lift saves the last confirmed CLI and each CLI's model in `$XDG_CONFIG_HOME/git-lift/models.json` (normally `~/.config/git-lift/models.json`). Next time, `/` opens the prompt directly. Press Tab while typing to switch CLIs without losing your draft. In the picker, press `m` to change the version or enter an exact model ID. Git Lift reads versioned model IDs from Codex, Claude, and Gemini settings and passes the selected ID explicitly. When a built-in CLI has no known version, Enter opens the version picker first.
+Press `/` in Branches, Staging, or Stashes. Choose an installed CLI with ↑/↓ and press Enter. Type a question and press Enter to send it. Git Shed saves the last confirmed CLI and each CLI's model in `$XDG_CONFIG_HOME/git-shed/models.json` (normally `~/.config/git-shed/models.json`). Next time, `/` opens the prompt directly. Press Tab while typing to switch CLIs without losing your draft. In the picker, press `m` to change the version or enter an exact model ID. Git Shed reads versioned model IDs from Codex, Claude, and Gemini settings and passes the selected ID explicitly. When a built-in CLI has no known version, Enter opens the version picker first.
 
 The version picker uses the CLI's catalog where available. Claude shows suggested versioned IDs. Your account may have access to only some versions. If a catalog is unavailable, choose **Enter model ID**.
 
-Git Lift looks for `claude`, `codex`, `gemini`, `ollama`, and `llm` on your PATH. Set up authentication or download local models with the CLI first.
+Git Shed looks for `claude`, `codex`, `gemini`, `ollama`, and `llm` on your PATH. Set up authentication or download local models with the CLI first.
 
-Git Lift includes the active view, checkout, and selection with each question. For example, “rebase foo to bar” means replaying `foo` on top of `bar`. The assistant explains rebases and directs you to the Branches view for pushes.
+Git Shed includes the active view, checkout, and selection with each question. For example, “rebase foo to bar” means replaying `foo` on top of `bar`. The assistant explains rebases and directs you to the Branches view for pushes.
 
 Use branch names when asking about history. “Current branch” means the checked-out branch; “selected branch” means the highlighted local branch. Selecting a branch or commit only changes what you are reviewing. A rebase rewrites the branch being replayed and leaves the destination branch in place, so take care when its commits have already been shared.
 
-The CLI receives your question and the patch shown in the current view, including lines outside the visible area. In Branches this is the selected commit or all uncommitted changes, including untracked files. In Staging it is just the selected file's staged or unstaged patch. In Stashes it is the selected stash. Git Lift includes up to 64,000 characters of the patch. A cloud CLI can send this content to its provider.
+The CLI receives your question and the patch shown in the current view, including lines outside the visible area. In Branches this is the selected commit or all uncommitted changes, including untracked files. In Staging it is just the selected file's staged or unstaged patch. In Stashes it is the selected stash. Git Shed includes up to 64,000 characters of the patch. A cloud CLI can send this content to its provider.
 
 The selected patch can be only part of the repository's changes. For a focused review, select the file or commit first, then ask a question such as “explain this change” or “check this patch for bugs.” Follow-up questions keep the original selection snapshot; return to a view and start a new question to supply a different patch.
 
 The question box grows as you type and wraps long text. Press Enter to send, or Alt+Enter or Ctrl+J to insert a newline. Pasted text keeps its line breaks. Long questions wrap in the conversation above and can be scrolled in full.
 
-Scroll the answer with ↑/↓ or Page Up/Down. Press `/` to ask a follow-up with the same patch and up to 32,000 characters of recent conversation. Esc closes the dialog and cancels any running request. Outside text fields, `q` does the same. From the main view, Esc or `q` quits Git Lift. Requests time out after three minutes.
+Scroll the answer with ↑/↓ or Page Up/Down. Press `/` to ask a follow-up with the same patch and up to 32,000 characters of recent conversation. Esc closes the dialog and cancels any running request. Outside text fields, `q` does the same. From the main view, Esc or `q` quits Git Shed. Requests time out after three minutes.
 
 ### Edit files and commit
 
-Ask the model to commit staged changes from any view. When the CLI returns a commit proposal, Git Lift shows the branch, message, files, and patch. Press `y` to commit or `n` to cancel. All staged changes are included. Git Lift checks the review again before committing and runs the usual Git hooks.
+Ask the model to commit staged changes from any view. When the CLI returns a commit proposal, Git Shed shows the branch, message, files, and patch. Press `y` to commit or `n` to cancel. All staged changes are included. Git Shed checks the review again before committing and runs the usual Git hooks.
 
 Every prompt runs in the repository root. CLIs with editing tools can modify files immediately. For example, ask it to fix a typo and commit the fix. The proposal can include additional files to stage in full. Cancelling leaves any edits on disk.
 
-Git Lift enables editing for Claude Code, Codex, and Gemini. Text-only CLIs can still answer questions and propose commits. Each CLI enforces its own permissions. Git Lift asks the CLI to return a proposal instead of running Git directly. A custom command has your user permissions and can make changes outside this review flow.
+Git Shed enables editing for Claude Code, Codex, and Gemini. Text-only CLIs can still answer questions and propose commits. Each CLI enforces its own permissions. Git Shed asks the CLI to return a proposal instead of running Git directly. A custom command has your user permissions and can make changes outside this review flow.
 
 ### Other CLIs
 
-Set `GIT_LIFT_MODEL` to a JSON array containing the executable and its arguments. The command appears first in the picker. It must run without a terminal and write its answer to stdout. For example, to use a specific model via a CLI that reads stdin, run:
+Set `GIT_SHED_MODEL` to a JSON array containing the executable and its arguments. The command appears first in the picker. It must run without a terminal and write its answer to stdout. For example, to use a specific model via a CLI that reads stdin, run:
 
 ```sh
-GIT_LIFT_MODEL='["llm","-m","my-model"]' git-lift
+GIT_SHED_MODEL='["llm","-m","my-model"]' git-shed
 ```
 
 Include a standalone `{model}` argument to enable model selection for a custom CLI, for example `["my-cli","--model","{model}"]`.
@@ -101,10 +101,10 @@ Include a standalone `{model}` argument to enable model selection for a custom C
 For a CLI that takes the prompt as an argument, use a standalone `{prompt}` placeholder:
 
 ```sh
-GIT_LIFT_MODEL='["my-cli","--prompt","{prompt}"]' git-lift
+GIT_SHED_MODEL='["my-cli","--prompt","{prompt}"]' git-shed
 ```
 
-Git Lift launches commands directly in the repository with your environment. Use an absolute path for local scripts. Custom commands run with your user permissions. Prefer stdin when possible because command arguments can appear in process listings.
+Git Shed launches commands directly in the repository with your environment. Use an absolute path for local scripts. Custom commands run with your user permissions. Prefer stdin when possible because command arguments can appear in process listings.
 
 ## Development
 
@@ -116,4 +116,4 @@ Pushes to `main` run the checks, build the CLI and inspect the package before se
 
 Each release gets a Git tag and a GitHub Release with notes generated from the commits. The workflow publishes the version to npm without committing a changelog or version bump back to `main`.
 
-Before the first push, check that you can publish `@joco/git-lift` publicly on npm and that GitHub Actions can create version tags. For a new package, set a short-lived npm granular access token with publish access and bypass 2FA as the GitHub Actions secret `NPM_TOKEN`. After the first publish, configure [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/) for GitHub Actions, owner `jzsfkzm`, repository `git-lift`, workflow `release.yml`. Leave the environment blank, remove the secret and revoke the token. If you already own the package, configure trusted publishing directly and ensure the last published commit has its matching `vX.Y.Z` tag before enabling releases.
+Before the first release, verify that npm accepts the package name and that you can publish it. The first publication requires an authenticated npm account with 2FA. For subsequent releases, configure [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/) for GitHub Actions, owner `jzsfkzm`, repository `git-shed`, workflow `release.yml`. Leave the environment blank. Trusted publishing uses the workflow's OIDC permission and avoids a long-lived npm token.

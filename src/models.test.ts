@@ -103,7 +103,7 @@ describe('model commands', () => {
   it('passes a prompt argument literally without shell expansion', async () => {
     const [provider] = providers({
       PATH: '',
-      GIT_LIFT_MODEL: JSON.stringify([
+      GIT_SHED_MODEL: JSON.stringify([
         process.execPath,
         '-e',
         'console.log(process.argv[1])',

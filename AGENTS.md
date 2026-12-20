@@ -4,7 +4,7 @@ Guidance for AI agents (and humans) working in this repository.
 
 ## Project
 
-`git-lift` is an interactive terminal UI for everyday git operations, built with
+`git-shed` is an interactive terminal UI for everyday git operations, built with
 [Ink](https://github.com/vadimdemedes/ink) (React for the terminal) and
 TypeScript. It is modelled on [GitUp](https://gitup.co): the same three views,
 reworked for a terminal and a keyboard.

@@ -76,7 +76,7 @@ export function App({ repository, initialView, modelPreferences }: AppProps) {
       const choices = providers();
       if (!choices.length)
         throw new Error(
-          'No model CLI found. Install Claude Code, Codex, Gemini, Ollama or llm, or set GIT_LIFT_MODEL.',
+          'No model CLI found. Install Claude Code, Codex, Gemini, Ollama or llm, or set GIT_SHED_MODEL.',
         );
       setPanel({
         context: {

@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   release:
-    if: github.repository == 'jzsfkzm/git-lift'
+    if: github.repository == 'jzsfkzm/git-shed'
     runs-on: ubuntu-latest
     env:
       HUSKY: '0'
