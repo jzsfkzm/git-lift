@@ -745,6 +745,66 @@ describe('BranchesView', () => {
   });
 
   describe('checking out', () => {
+    it('switches to the only local branch at a graph commit', async () => {
+      await createBranches();
+      await repo.git('update-ref', 'refs/remotes/origin/main', 'main');
+      await repo.git('switch', 'topic');
+      const ui = await open();
+      await ui.press(keys.right, keys.down);
+      await waitFor(() => expect(ui.pane('Diff')).toContain('+one'));
+
+      await ui.press(keys.enter);
+
+      await waitFor(() => {
+        expect(ui.screen()).toContain('Checked out main');
+        expect(ui.pane('Diff')).toContain('+one');
+      });
+      expect(await currentBranch()).toBe('main');
+    });
+
+    it('stays attached when Enter selects the current branch tip', async () => {
+      await createBranches();
+      const ui = await open();
+      await ui.press(keys.right, keys.enter);
+      await waitFor(() => expect(ui.screen()).toContain('Already on main'));
+      expect(await currentBranch()).toBe('main');
+    });
+
+    it('detaches at a graph commit without a local branch', async () => {
+      await createBranches();
+      await repo.git('switch', 'topic');
+      await repo.git('branch', '-d', 'main');
+      const ui = await open();
+      await ui.press(keys.right, keys.down);
+      await waitFor(() => expect(ui.pane('Diff')).toContain('+one'));
+
+      await ui.press(keys.enter);
+
+      await waitFor(() => expect(ui.screen()).toContain('on detached HEAD'));
+      expect(await repo.git('rev-parse', 'HEAD')).toBe(
+        await repo.git('rev-parse', 'topic^'),
+      );
+    });
+
+    it('detaches when several local branches share a graph commit', async () => {
+      await createBranches();
+      await repo.git('branch', 'other', 'topic');
+      const ui = await open();
+      await ui.press(keys.right, keys.up);
+      await waitFor(() => expect(ui.pane('Diff')).toContain('+topic'));
+
+      await ui.press(keys.enter);
+
+      await waitFor(() => {
+        expect(ui.screen()).toContain('on detached HEAD');
+        expect(ui.pane('Diff')).toContain('+topic');
+      });
+      expect(await currentBranch()).toBe('');
+      expect(await repo.git('rev-parse', 'HEAD')).toBe(
+        await repo.git('rev-parse', 'topic'),
+      );
+    });
+
     it('checks out the selected branch with enter', async () => {
       await createBranches();
       const ui = await open();

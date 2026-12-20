@@ -51,6 +51,8 @@ export type BranchOperations = {
    * branch that tracks it and switches to that.
    */
   checkout: (branch: Pick<Branch, 'name' | 'kind'>) => Promise<void>;
+  /** Checks out a commit with HEAD detached. */
+  checkoutCommit: (oid: string) => Promise<void>;
   /** Creates a branch at `startPoint` and switches to it. */
   createBranch: (name: string, startPoint: string) => Promise<void>;
   renameBranch: (name: string, newName: string) => Promise<void>;
@@ -98,6 +100,10 @@ export function createBranchOperations(git: Git): BranchOperations {
         'refs/remotes',
       );
       return parseDistances(output);
+    },
+
+    async checkoutCommit(oid) {
+      await git('switch', '--quiet', '--detach', oid);
     },
 
     async checkout(branch) {

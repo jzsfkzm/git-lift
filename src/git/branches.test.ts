@@ -295,6 +295,22 @@ describe('branch operations', () => {
   });
 
   describe('checkout', () => {
+    it('detaches HEAD at a commit without moving the branch', async () => {
+      await repo.write('file.txt', 'one\n');
+      await repo.commitAll('first commit');
+      const first = (await repo.git('rev-parse', 'HEAD')).trim();
+      await repo.write('file.txt', 'two\n');
+      await repo.commitAll('second commit');
+      const tip = await repo.git('rev-parse', 'HEAD');
+      const repository = await openRepository(repo.dir);
+
+      await repository.checkoutCommit(first);
+
+      expect((await repo.git('rev-parse', 'HEAD')).trim()).toBe(first);
+      expect(await repo.git('branch', '--show-current')).toBe('');
+      expect(await repo.git('rev-parse', 'main')).toBe(tip);
+    });
+
     it('switches to a local branch', async () => {
       await repo.write('file.txt', '');
       await repo.commitAll('first commit');

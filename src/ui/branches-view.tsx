@@ -297,6 +297,18 @@ export function BranchesView({
       ? scroll.offset
       : scrollWindow(rows.length, Math.max(0, selectedRow), listHeight).start;
 
+  function checkoutBranch(target: Branch) {
+    if (target.current) {
+      notify({ kind: 'info', text: `Already on ${target.name}` });
+    } else {
+      run(async () => {
+        await repository.checkout(target);
+        setCursor(undefined);
+        setCommitCursor({ branch: target.ref, key: target.oid });
+      }, `Checked out ${target.name}`);
+    }
+  }
+
   useInput(
     (input, key) => {
       if (input === '/') {
@@ -348,19 +360,30 @@ export function BranchesView({
         setShowAll(!showAll);
       } else if (input === 'c') {
         setCollapsed(!isCollapsed);
+      } else if (key.return && focus === 'graph') {
+        const commit = rows[selectedRow]?.commit;
+        if (commit && isSettled && !graph.error) {
+          const matches = list.filter(
+            (candidate) => candidate.oid === commit.oid,
+          );
+          if (matches.length === 1) {
+            checkoutBranch(matches[0]!);
+            return;
+          }
+
+          run(async () => {
+            await repository.checkoutCommit(commit.oid);
+            // Keep the selection when detaching removes the current branch.
+            if (branch) setCursor({ ref: branch.ref, index: selected });
+            setCommitCursor({ branch: branch?.ref, key: commit.oid });
+          }, `Checked out ${commit.hash} (detached HEAD)`);
+        }
       } else if (!branch || focus !== 'branches') {
         // Every other key acts on the selected branch.
       } else if (input === 'p') {
         askPush(branch);
       } else if (key.return) {
-        if (branch.current) {
-          notify({ kind: 'info', text: `Already on ${branch.name}` });
-        } else {
-          run(async () => {
-            await repository.checkout(branch);
-            setCursor(undefined);
-          }, `Checked out ${branch.name}`);
-        }
+        checkoutBranch(branch);
       } else if (input === 'n') {
         ask({
           kind: 'text',

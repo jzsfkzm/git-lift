@@ -39,7 +39,7 @@ Press `p` in the branch list to push the selected branch without checking it out
 
 An existing upstream can have a different name: if local `topic` tracks `origin/review`, pushing `topic` updates `review` on `origin`. A push publishes commits; it does not include staged or unstaged changes. If Git rejects the push because the remote has diverged, review and reconcile the histories before trying again.
 
-Use the left and right arrows to move between the branch list, commit graph, and diff. In the graph, up and down select individual commits and the Diff pane shows the selected commit's patch. The graph expands while navigating commits. In the Diff pane, up and down scroll the patch; `J`/`K` and Page Down/Page Up also scroll it when the graph or Diff pane is focused. Merge commits are compared with their first parent.
+Use the left and right arrows to move between the branch list, commit graph, and diff. In the graph, up and down select individual commits and the Diff pane shows the selected commit's patch. If exactly one local branch points to the selected commit, Enter checks out that branch. If none or several do, Enter checks out the commit with a detached HEAD. To return to a branch, select it in the branch list and press Enter. The graph expands while navigating commits. In the Diff pane, up and down scroll the patch; `J`/`K` and Page Down/Page Up also scroll it when the graph or Diff pane is focused. Merge commits are compared with their first parent.
 
 When you have **Uncommitted changes**, they appear above the commits in the graph. Select that row to review staged, unstaged, and untracked changes together in the Diff pane.
 
