@@ -4,11 +4,11 @@ An interactive terminal UI for everyday Git operations, inspired by [GitUp](http
 
 ## Getting started
 
-You'll need Git and Node.js 22 or newer. Install the CLI in your project and run it inside a Git repository:
+You'll need Git and Node.js 22 or newer. Install the CLI globally and run it inside a Git repository:
 
 ```sh
-npm i @joco/git-lift
-npx git-lift
+npm i -g @joco/git-lift
+git-lift
 ```
 
 For development, clone this repository, then install and build it:
