@@ -688,7 +688,7 @@ describe('BranchesView', () => {
       });
     });
 
-    it('scrolls with J/K and page up/down', async () => {
+    it('scrolls the graph with J/K while the branch list is focused', async () => {
       repo = await createTempRepo();
       addCommits(1, 40);
       const ui = await open();
@@ -703,15 +703,34 @@ describe('BranchesView', () => {
         expect(ui.pane('Graph · main')[0]).toContain('commit 37');
       });
 
-      await ui.press(keys.pageDown);
-      await waitFor(() => {
-        expect(ui.pane('Graph · main').at(-1)).toContain('commit 1 ·');
-      });
-
-      await ui.press(keys.pageUp, 'K');
+      await ui.press('K');
       await waitFor(() => {
         expect(ui.pane('Graph · main')[0]).toContain('commit 40');
       });
+    });
+
+    it('pages the focused branch list and graph', async () => {
+      repo = await createTempRepo();
+      addCommits(1, 60);
+      for (let index = 0; index < 40; index++) {
+        await repo.git('branch', `topic-${String(index).padStart(2, '0')}`);
+      }
+      const ui = await open();
+      await ui.press(keys.pageDown);
+      await waitFor(() =>
+        expect(names(ui).join('\n')).toContain('❯   topic-16'),
+      );
+      await ui.press(keys.pageUp);
+      await waitFor(() => expect(names(ui)[0]).toContain('❯ * main'));
+
+      await ui.press('c', keys.right);
+      await waitFor(() => expect(ui.pane('Graph')[0]).toContain('* main'));
+      await ui.press(keys.pageDown);
+      await waitFor(() =>
+        expect(ui.pane('Graph').join('\n')).not.toContain('* main'),
+      );
+      await ui.press(keys.pageUp);
+      await waitFor(() => expect(ui.pane('Graph')[0]).toContain('* main'));
     });
 
     it('says so when a branch is older than what the graph covers', async () => {

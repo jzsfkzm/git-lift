@@ -350,6 +350,26 @@ export function BranchesView({
           Math.min(2, panes.indexOf(focus) + (key.rightArrow ? 1 : -1)),
         );
         setFocus(panes[next] ?? 'branches');
+      } else if ((key.pageUp || key.pageDown) && focus === 'branches') {
+        const index = Math.max(
+          0,
+          Math.min(list.length - 1, selected + (scrolled ?? 0)),
+        );
+        const target = list[index];
+        setCommitCursor(undefined);
+        setCursor(target && { ref: target.ref, index });
+      } else if ((key.pageUp || key.pageDown) && focus === 'graph') {
+        const destination = Math.max(
+          0,
+          Math.min(rows.length - 1, selectedRow + (scrolled ?? 0)),
+        );
+        const candidates = key.pageDown
+          ? keys.slice(destination)
+          : keys.slice(0, destination + 1).reverse();
+        const target =
+          candidates.find((candidate) => candidate !== undefined) ??
+          (key.pageDown ? selectable.at(-1) : selectable[0]);
+        if (target) setCommitCursor({ branch: branch?.ref, key: target });
       } else if (
         focus === 'diff' &&
         (key.upArrow || input === 'k' || key.downArrow || input === 'j')
