@@ -144,6 +144,30 @@ describe('text prompt', () => {
     expect(onSubmit).toHaveBeenCalledWith('>');
   });
 
+  it('deletes the previous word and trailing whitespace at the cursor', async () => {
+    const { type, press, onSubmit } = open({
+      initialValue: 'first café/topic   end',
+    });
+
+    await press(keys.left, keys.left, keys.left, '\u0017');
+    await type('new ');
+    await press(keys.enter);
+
+    expect(onSubmit).toHaveBeenCalledWith('first new end');
+  });
+
+  it('handles Ctrl-W at the start and after whitespace alone', async () => {
+    const { type, press, onSubmit } = open();
+
+    await press('\u0017');
+    await type('   ');
+    await press('\u0017');
+    await type('word');
+    await press(keys.enter);
+
+    expect(onSubmit).toHaveBeenCalledWith('word');
+  });
+
   it('keeps pasted text on one line', async () => {
     const { press, onSubmit } = open();
 
@@ -177,6 +201,25 @@ describe('text prompt', () => {
 });
 
 describe('multiline prompt', () => {
+  it('deletes a word across line breaks and reports the change', async () => {
+    const onChange = jest.fn<(value: string) => void>();
+    const ui = renderUi(
+      <PromptLine
+        prompt={{
+          kind: 'text',
+          label: 'Ask',
+          onSubmit: () => undefined,
+          initialValue: 'one\ntwo\n  ',
+        }}
+        onClose={() => undefined}
+        multiline={{ width: 20, rows: 4, onChange }}
+      />,
+    );
+
+    await ui.press('\u0017');
+    expect(onChange).toHaveBeenLastCalledWith('one\n');
+  });
+
   it('moves by words across line breaks', async () => {
     const onSubmit = jest.fn<(value: string) => void>();
     const ui = renderUi(

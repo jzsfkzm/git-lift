@@ -150,6 +150,13 @@ function TextPrompt({
       update({ value, cursor: value.length });
     } else if (key.ctrl && input === 'u') {
       update({ value: value.slice(cursor), cursor: 0 });
+    } else if (key.ctrl && input === 'w') {
+      const start = value.slice(0, cursor).search(/\S+\s*$/u);
+      const from = start === -1 ? 0 : start;
+      update({
+        value: value.slice(0, from) + value.slice(cursor),
+        cursor: from,
+      });
     } else if (key.backspace || key.delete) {
       // Terminals disagree on which of the two the Backspace key sends.
       if (cursor > 0) {
