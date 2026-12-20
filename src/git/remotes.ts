@@ -18,6 +18,8 @@ export type StaleBranches = {
 export type PushTarget = { remote: string; ref: string; setUpstream: boolean };
 
 export type RemoteOperations = {
+  /** Pulls the checked-out branch from its configured upstream. */
+  pullCurrentBranch: (signal: AbortSignal) => Promise<void>;
   /** Local configuration only. Remote names and branch names can contain slashes. */
   getPushInfo: () => Promise<{
     remotes: string[];
@@ -104,6 +106,26 @@ export function createRemoteOperations(
   }
 
   return {
+    async pullCurrentBranch(signal) {
+      await git('symbolic-ref', '--quiet', 'HEAD');
+      const timeout = AbortSignal.timeout(60000);
+      try {
+        await gitUntil(AbortSignal.any([signal, timeout]))(
+          'pull',
+          '--ff-only',
+          '--no-rebase',
+        );
+      } catch (error) {
+        if (timeout.aborted)
+          throw new Error(
+            'Pull timed out after 60 seconds. Check the repository before retrying.',
+            {
+              cause: error,
+            },
+          );
+        throw error;
+      }
+    },
     async getPushInfo() {
       const remotes = linesOf(await git('remote'));
       const upstreams = new Map<string, PushTarget>();

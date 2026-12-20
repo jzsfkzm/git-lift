@@ -119,6 +119,27 @@ describe('remote operations', () => {
     await clone.git('config', 'core.sshCommand', 'sleep 30 #');
   }
 
+  it('pulls fast-forward changes and rejects divergent history', async () => {
+    await createClone();
+    await origin.write('remote.txt', 'remote');
+    await origin.commitAll('remote change');
+    const repository = await openRepository(clone.dir);
+    await repository.pullCurrentBranch(AbortSignal.timeout(10000));
+    expect(await clone.git('rev-parse', 'HEAD')).toBe(
+      await origin.git('rev-parse', 'HEAD'),
+    );
+
+    await clone.write('local.txt', 'local');
+    await clone.commitAll('local change');
+    const before = await clone.git('rev-parse', 'HEAD');
+    await origin.write('another.txt', 'remote');
+    await origin.commitAll('another remote change');
+    await expect(
+      repository.pullCurrentBranch(AbortSignal.timeout(10000)),
+    ).rejects.toThrow();
+    expect(await clone.git('rev-parse', 'HEAD')).toBe(before);
+  });
+
   it('pushes to a differently named upstream and rejects a non-fast-forward', async () => {
     await createClone();
     await clone.git(

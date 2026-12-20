@@ -716,13 +716,29 @@ describe('BranchesView', () => {
     });
   });
 
+  it('pulls the checked-out branch even when another branch is selected', async () => {
+    await createBranches();
+    const clone = await cloneTempRepo(repo);
+    others.push(clone);
+    await clone.git('branch', 'topic', 'origin/topic');
+    await repo.write('remote.txt', 'remote');
+    await repo.commitAll('remote change');
+    const ui = await open(clone);
+    await ui.press(keys.up, 'p');
+    await waitFor(() => expect(ui.screen()).toContain('Pulled current branch'));
+    expect(await clone.git('rev-parse', 'HEAD')).toBe(
+      await repo.git('rev-parse', 'HEAD'),
+    );
+    expect(await currentBranch(clone)).toBe('main');
+  });
+
   it('confirms pushing a selected branch without checking it out and sets its upstream', async () => {
     await createBranches();
     const remote = await createTempRepo();
     others.push(remote);
     await repo.git('remote', 'add', 'origin', remote.dir);
     const ui = await open();
-    await ui.press(keys.up, 'p');
+    await ui.press(keys.up, 'P');
     await waitFor(() =>
       expect(ui.screen()).toContain(
         'Push topic to origin/topic and set upstream?',
@@ -731,7 +747,7 @@ describe('BranchesView', () => {
     await ui.press('n');
     await waitFor(() => expect(ui.screen()).not.toContain('Push topic'));
     expect(await remote.git('branch', '--list', 'topic')).toBe('');
-    await ui.press('p', 'y');
+    await ui.press('P', 'y');
     await waitFor(() =>
       expect(ui.screen()).toContain('Pushed topic to origin/topic'),
     );

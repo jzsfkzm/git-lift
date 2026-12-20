@@ -131,6 +131,18 @@ export function App({ repository, initialView, modelPreferences }: AppProps) {
   const [remoteRequest, setRemoteRequest] = useState(0);
   const pushing = useRef<AbortController | null>(null);
   useEffect(() => () => pushing.current?.abort(), []);
+  const pull: ViewProps['pull'] = () => {
+    run(async () => {
+      const controller = new AbortController();
+      pushing.current = controller;
+      try {
+        await repository.pullCurrentBranch(controller.signal);
+        setRemoteRequest((count) => count + 1);
+      } finally {
+        pushing.current = null;
+      }
+    }, 'Pulled current branch');
+  };
   const push: ViewProps['push'] = (branch, target) => {
     run(
       async () => {
@@ -236,6 +248,7 @@ export function App({ repository, initialView, modelPreferences }: AppProps) {
               height={viewHeight}
               run={run}
               push={push}
+              pull={pull}
               askModel={askModel}
               ask={setPrompt}
               notify={notify}
