@@ -84,9 +84,9 @@ The main window shows session and weekly usage above the help line at the bottom
 
 ### Edit files and commit
 
-Ask the model to commit staged changes from any view. When the CLI returns a commit proposal, Git Lift commits it immediately and runs the usual Git hooks. All staged changes are included.
+Ask the model to create commits from any view. When the CLI returns a commit plan, Git Lift shows it for review. Approve the plan to create the listed commits and run the usual Git hooks; only the selected changes are included.
 
-Every prompt runs in the repository root. CLIs with editing tools can modify files immediately. For example, ask it to fix a typo and commit the fix. The proposal can include additional files to stage in full. Closing the dialog leaves any edits on disk.
+Every prompt runs in the repository root. CLIs with editing tools can modify files immediately. For example, ask it to fix a typo and commit the fix. A plan can include whole files or individual hunks. Closing the dialog leaves any edits on disk.
 
 Git Lift enables editing for Claude Code, Codex, and Gemini. Text-only CLIs can still answer questions and propose commits. Each CLI enforces its own permissions. Git Lift asks the CLI to return a proposal instead of running Git directly. A custom command has your user permissions and can make changes outside this review flow.
 
