@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from '@jest/globals';
+import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { cleanup } from 'ink-testing-library';
 import { execFileSync } from 'node:child_process';
 import { openRepository } from '../git/repository.js';
@@ -116,6 +116,38 @@ describe('BranchesView', () => {
       expect(ui.screen()).not.toContain('Uncommitted changes');
       expect(ui.pane('Diff')).toContain('+pending');
     });
+  });
+
+  it('prepares an editable commit request from the worktree graph row', async () => {
+    await createBranches();
+    await repo.write('new.txt', 'pending\n');
+    const env = jest.replaceProperty(process, 'env', {
+      ...process.env,
+      GIT_LIFT_MODEL: JSON.stringify([
+        process.execPath,
+        '-e',
+        "console.log('reply')",
+      ]),
+    });
+    try {
+      const ui = await open();
+      await waitFor(() => expect(ui.pane('Diff')).toContain('+pending'));
+      await ui.press(keys.right);
+      await waitFor(() => expect(ui.screen()).toContain('c prepare commits'));
+      await ui.press('c');
+      await waitFor(() => expect(ui.screen()).toContain('Ask a model'));
+      await ui.press(keys.enter);
+      await waitFor(() =>
+        expect(ui.screen()).toContain(
+          'Prepare commits for all uncommitted changes',
+        ),
+      );
+      await ui.press(keys.escape);
+      await waitFor(() => expect(ui.screen()).not.toContain('Ask a model'));
+      expect(await repo.git('status', '--short')).toContain('?? new.txt');
+    } finally {
+      env.restore();
+    }
   });
 
   describe('distance', () => {

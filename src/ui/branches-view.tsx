@@ -324,6 +324,9 @@ export function BranchesView({
       : []),
     'h all',
     ...(focus === 'branches' ? ['c commits'] : []),
+    ...(focus === 'graph' && selectedKey === WORKTREE
+      ? ['c prepare commits']
+      : []),
     ...(focus === 'branches' && branch
       ? [
           'n new',
@@ -447,6 +450,17 @@ export function BranchesView({
         setShowAll(!showAll);
       } else if (input === 'c' && focus === 'branches') {
         setCollapsed(!isCollapsed);
+      } else if (
+        input === 'c' &&
+        focus === 'graph' &&
+        selectedKey === WORKTREE
+      ) {
+        askModel(
+          'Uncommitted changes',
+          diff,
+          branch?.name,
+          'Prepare commits for all uncommitted changes, including staged, unstaged and untracked files. Group them into as many logical commits as appropriate.',
+        );
       } else if (key.return && focus === 'graph') {
         const commit = rows[selectedRow]?.commit;
         if (commit && isSettled && !graph.error) {

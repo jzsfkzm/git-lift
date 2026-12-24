@@ -14,6 +14,7 @@ export type ViewProps = {
     title: string,
     diff: { value?: string; error?: string; isLoading: boolean },
     selectedBranch?: string,
+    initialQuestion?: string,
   ) => void;
   repository: Repository;
   /** Current status of the repository; `undefined` until it has loaded. */

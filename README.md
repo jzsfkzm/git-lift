@@ -52,6 +52,8 @@ Use the left and right arrows to move between the branch list, commit graph, and
 
 When you have **Uncommitted changes**, they appear above the commits in the graph. Select that row to review staged, unstaged, and untracked changes together in the Diff pane.
 
+Select **Uncommitted changes** in the graph and press `c` to prepare commits with the Git assistant. Review and send the proposed request, then review and approve the resulting commit plan.
+
 The graph normally collapses runs of commits and stops below the oldest branch fork. The checked-out topic branch's own commits and its unpushed commits remain visible; other history can collapse. Branch rows show their distance from the remote's default branch, or from `main` or `master` when there is no remote. Remote checks use `git ls-remote`; they do not fetch or prune.
 
 Press `x` to open digital rain replaying the repository’s reachable commit history in chronological order. Each stream represents a commit reachable from any ref or HEAD, with longer streams for more lines added or removed. A stream for a commit changing at least 100 lines glows amber. Binary changes have no line count. The history replays forwards and backwards in a loop. The animation refreshes every five seconds. Press Esc to return to the same view.

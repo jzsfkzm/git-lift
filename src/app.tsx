@@ -99,8 +99,14 @@ export function App({ repository, initialView, modelPreferences }: AppProps) {
   const [panel, setPanel] = useState<{
     context: ModelContext;
     choices: Provider[];
+    initialQuestion?: string;
   }>();
-  const askModel: ViewProps['askModel'] = (title, diff, selectedBranch) => {
+  const askModel: ViewProps['askModel'] = (
+    title,
+    diff,
+    selectedBranch,
+    initialQuestion,
+  ) => {
     try {
       if (busy) throw new Error('Wait for the current operation to finish');
       if (diff.isLoading || status.isLoading)
@@ -120,6 +126,7 @@ export function App({ repository, initialView, modelPreferences }: AppProps) {
           selectedBranch,
         },
         choices,
+        initialQuestion,
       });
     } catch (error) {
       notify({ kind: 'error', text: errorMessage(error) });

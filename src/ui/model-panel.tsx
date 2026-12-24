@@ -51,6 +51,7 @@ function modelLabel(provider: Provider, id = ''): string {
 
 export function ModelPanel({
   context,
+  initialQuestion,
   workspace,
   threadsPath,
   run,
@@ -68,6 +69,7 @@ export function ModelPanel({
   close,
 }: {
   context: ModelContext;
+  initialQuestion?: string;
   workspace: string;
   threadsPath?: string;
   run: ViewProps['run'];
@@ -95,7 +97,7 @@ export function ModelPanel({
     preference.models.get(provider.name) ?? provider.configuredModel ?? '';
   const [plan, setPlan] = useState<Plan>();
   const [committing, setCommitting] = useState(false);
-  const [draft, setDraft] = useState('');
+  const [draft, setDraft] = useState(initialQuestion ?? '');
   const [switching, setSwitching] = useState(false);
   const [picking, setPicking] = useState(false);
   function choose(value: string) {
