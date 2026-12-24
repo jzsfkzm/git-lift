@@ -295,6 +295,56 @@ describe('App', () => {
     }
   });
 
+  it('reviews a model plan splitting adjacent lines of one file into commits', async () => {
+    await createRepo();
+    await repo.write('file.txt', 'one\nalpha\nbeta\n');
+    const diff = (await repo.git('diff', '--', 'file.txt')).split('\n');
+    const alpha = diff.indexOf('+alpha') + 1;
+    const beta = diff.indexOf('+beta') + 1;
+    const proposal = {
+      commits: [
+        {
+          commit: 'feat: alpha',
+          lines: [{ path: 'file.txt', ranges: [[alpha, alpha]] }],
+        },
+        {
+          commit: 'feat: beta',
+          lines: [{ path: 'file.txt', ranges: [[beta, beta]] }],
+        },
+      ],
+    };
+    const env = jest.replaceProperty(process, 'env', {
+      ...process.env,
+      GIT_LIFT_MODEL: JSON.stringify([
+        process.execPath,
+        '-e',
+        `console.log(${JSON.stringify(JSON.stringify(proposal))})`,
+      ]),
+    });
+    try {
+      const ui = await renderApp(repo, 'staging');
+      await waitFor(() => expect(ui.pane('Diff')).toContain('+alpha'));
+      await ui.press('/', keys.enter);
+      await waitFor(() => expect(ui.screen()).toContain('Ask Custom'));
+      await ui.type('split changes into commits');
+      await ui.press(keys.enter);
+      await waitFor(() => expect(ui.screen()).toContain('Review commits'));
+      expect(await repo.git('status', '--short')).toBe(' M file.txt\n');
+      await ui.press(keys.enter);
+      await waitFor(() =>
+        expect(ui.screen()).toContain('2 of 2 commits created'),
+      );
+      await waitFor(() => expect(ui.screen()).toContain('ctrl+t threads'));
+      expect(await repo.git('show', 'HEAD~:file.txt')).toBe('one\nalpha\n');
+      expect(await repo.git('show', 'HEAD:file.txt')).toBe(
+        'one\nalpha\nbeta\n',
+      );
+      expect(await repo.git('status', '--short')).toBe('');
+    } finally {
+      env.restore();
+    }
+  });
+
   it('reviews and executes a split plan after streamed agent commentary', async () => {
     await createRepo();
     await repo.write('first', 'one');

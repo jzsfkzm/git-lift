@@ -94,6 +94,10 @@ The main window shows session and weekly usage above the help line at the bottom
 
 Ask the model to create commits from any view. When the CLI returns a commit plan, Git Lift shows it for review. Approve the plan to create the listed commits and run the usual Git hooks; only the selected changes are included.
 
+For a large set of changes, ask it to split the work into logical commits. Review each proposed commit and its patch with ↑/↓ and J/K. Press `e` to edit its message, `m` to merge it into the previous commit, or `x` to leave it out. Enter creates the remaining commits in order; Esc cancels the plan. Unlisted changes stay in the working tree or index. Individual hunks can be split when they are unstaged text changes; staged files are included as their staged version.
+
+For nearby unstaged edits within one diff hunk, the model can propose individual changed lines as well as smaller change blocks. Review each patch before approving the plan.
+
 Every prompt runs in the repository root. CLIs with editing tools can modify files immediately. For example, ask it to fix a typo and commit the fix. A plan can include whole files or individual hunks. Closing the dialog leaves any edits on disk.
 
 Git Lift enables editing for Claude Code, Codex, and Gemini. Text-only CLIs can still answer questions and propose commits. Each CLI enforces its own permissions. Git Lift asks the CLI to return a proposal instead of running Git directly. A custom command has your user permissions and can make changes outside this review flow.

@@ -7,7 +7,12 @@ import { runGit, type Git } from './run-git.js';
 import type { StagingOperations } from './staging.js';
 import { hasStagedChanges, type BranchInfo } from './status.js';
 
-export type Selection = { path: string; hunk?: number };
+export type Selection = {
+  path: string;
+  hunk?: number;
+  block?: number;
+  ranges?: [number, number][];
+};
 export type Group<T = Selection> = { message: string; changes: T[] };
 type Change = Selection & {
   staged: boolean;
@@ -15,7 +20,37 @@ type Change = Selection & {
   patch: string;
   wholeDiff: string;
   worktreeHash?: string;
+  lineRows?: number[];
 };
+
+function partialsFor(changes: Change[]): { patch: string; zero: boolean }[] {
+  const first = changes[0]!;
+  if (!first.ranges) {
+    return [...changes]
+      .sort((a, b) => (b.block ?? b.hunk!) - (a.block ?? a.hunk!))
+      .map((change) => ({ patch: change.patch, zero: Boolean(change.block) }));
+  }
+  const targets = new Map(
+    patchTargets(first.wholeDiff).map((item) => [item.row, item]),
+  );
+  const byHunk = new Map<number, number[]>();
+  for (const change of changes) {
+    for (const row of change.lineRows ?? []) {
+      const target = targets.get(row);
+      if (!target || target.row === target.hunk)
+        throw new Error('Invalid diff line selection');
+      const selected = byHunk.get(target.hunk) ?? [];
+      selected.push(row);
+      byHunk.set(target.hunk, selected);
+    }
+  }
+  return [...byHunk.entries()]
+    .sort(([a], [b]) => b - a)
+    .map(([, rows]) => ({
+      patch: partialPatch(first.wholeDiff, rows, false),
+      zero: false,
+    }));
+}
 export type Plan = {
   branch: BranchInfo;
   index: string;
@@ -77,10 +112,17 @@ export function createCommitPlans(
       const { branch, files } = await checkout();
       const original = await index();
       const groups: Plan['groups'] = [];
-      const seen = new Map<string, Set<number>>();
+      const seen = new Map<string, { kind: string; numbers: Set<number> }>();
       for (const group of request) {
         const changes: Change[] = [];
-        for (const { path, hunk } of group.changes) {
+        for (const { path, hunk, block, ranges } of group.changes) {
+          if (
+            Number(hunk !== undefined) +
+              Number(block !== undefined) +
+              Number(ranges !== undefined) >
+            1
+          )
+            throw new Error('Overlapping selections for ' + path);
           const file = files.find((item) => item.path === path);
           if (!file || path.endsWith('/') || path.includes('\uFFFD'))
             throw new Error('No eligible change for ' + path);
@@ -89,13 +131,6 @@ export function createCommitPlans(
             file.index === 'R' && file.origPath
               ? [file.origPath, path]
               : [path];
-          for (const name of paths) {
-            const used = seen.get(name) ?? new Set<number>();
-            if (used.size && (!hunk || used.has(0) || used.has(hunk)))
-              throw new Error('Overlapping selections for ' + name);
-            used.add(hunk ?? 0);
-            seen.set(name, used);
-          }
           const wholeDiff = await staging.getDiff(file, { staged });
           if (
             !wholeDiff ||
@@ -105,13 +140,92 @@ export function createCommitPlans(
             throw new Error('Unsupported file: ' + path);
           let patch = wholeDiff;
           let hash: string | undefined;
-          if (hunk !== undefined) {
-            const target = patchTargets(wholeDiff).filter(
-              (t) => t.row === t.hunk,
-            )[hunk - 1];
+          let lineRows: number[] | undefined;
+          if (ranges) {
+            if (staged || file.worktree !== 'M' || !ranges.length)
+              throw new Error('Expected unstaged text lines in ' + path);
+            const targets = patchTargets(wholeDiff).filter(
+              (t) => t.row !== t.hunk,
+            );
+            const rows = new Set<number>();
+            for (const [start, end] of ranges) {
+              if (
+                !Number.isSafeInteger(start) ||
+                !Number.isSafeInteger(end) ||
+                start < 1 ||
+                start > end ||
+                end > wholeDiff.split('\n').length
+              )
+                throw new Error('Invalid diff line range in ' + path);
+              const matching = targets.filter(
+                (t) => t.row + 1 >= start && t.row + 1 <= end,
+              );
+              if (!matching.length)
+                throw new Error('No changed lines in range for ' + path);
+              for (const target of matching) {
+                if (rows.has(target.row))
+                  throw new Error('Overlapping selections for ' + path);
+                rows.add(target.row);
+              }
+            }
+            lineRows = [...rows];
+            const change: Change = {
+              path,
+              ranges,
+              lineRows,
+              staged,
+              paths,
+              patch: '',
+              wholeDiff,
+            };
+            patch = partialsFor([change])
+              .map((part) => part.patch)
+              .join('\n');
+            hash = await worktreeHash(path);
+            if ((await staging.getDiff(file, { staged })) !== wholeDiff)
+              changed();
+          }
+          for (const name of paths) {
+            const kind = ranges
+              ? 'lines'
+              : block
+                ? 'block'
+                : hunk
+                  ? 'hunk'
+                  : 'file';
+            const numbers = lineRows ?? [block ?? hunk ?? 0];
+            const used = seen.get(name) ?? { kind, numbers: new Set<number>() };
+            if (
+              used.kind !== kind ||
+              (kind === 'file' && used.numbers.size) ||
+              numbers.some((n) => used.numbers.has(n))
+            )
+              throw new Error('Overlapping selections for ' + name);
+            for (const number of numbers) used.numbers.add(number);
+            seen.set(name, used);
+          }
+          if (hunk !== undefined || block !== undefined) {
+            const source =
+              block === undefined
+                ? wholeDiff
+                : await git(
+                    '--literal-pathspecs',
+                    'diff',
+                    '--no-color',
+                    '--no-ext-diff',
+                    '--no-textconv',
+                    '--src-prefix=a/',
+                    '--dst-prefix=b/',
+                    '--unified=0',
+                    '--',
+                    path,
+                  );
+            const target = patchTargets(source).filter((t) => t.row === t.hunk)[
+              (block ?? hunk)! - 1
+            ];
             if (staged || file.worktree !== 'M' || !target)
               throw new Error('Expected an unstaged text hunk in ' + path);
-            patch = partialPatch(wholeDiff, target.row, false);
+            patch = partialPatch(source, target.row, false);
             hash = await worktreeHash(path);
             if ((await staging.getDiff(file, { staged })) !== wholeDiff)
               changed();
@@ -119,6 +233,9 @@ export function createCommitPlans(
           changes.push({
             path,
             hunk,
+            block,
+            ranges,
+            lineRows,
             paths,
             staged,
             patch,
@@ -149,6 +266,53 @@ export function createCommitPlans(
         }
         await verify();
         const stagedTree = (await git('write-tree')).trim();
+        // Validate every selected file and partial patch before the first
+        // commit, so a later invalid block cannot leave a partial series.
+        const files = await verify();
+        const partials = new Map<string, Change[]>();
+        const checked = new Map<string, { diff: string; hash?: string }>();
+        for (const group of plan.groups) {
+          for (const change of group.changes) {
+            if (change.staged) continue;
+            const file = files.find((item) => item.path === change.path);
+            if (!file || hasStagedChanges(file)) changed();
+            let snapshot = checked.get(change.path);
+            if (!snapshot) {
+              snapshot = {
+                diff: await staging.getDiff(file, { staged: false }),
+                hash: change.worktreeHash
+                  ? await worktreeHash(change.path)
+                  : undefined,
+              };
+              checked.set(change.path, snapshot);
+            }
+            if (
+              snapshot.diff !== change.wholeDiff ||
+              (change.worktreeHash && snapshot.hash !== change.worktreeHash)
+            )
+              changed();
+            if (change.hunk || change.block || change.ranges) {
+              const parts = partials.get(change.path) ?? [];
+              parts.push(change);
+              partials.set(change.path, parts);
+            }
+          }
+        }
+        await isolated('read-tree', stagedTree);
+        for (const parts of partials.values()) {
+          for (const part of partialsFor(parts)) {
+            await runGit(
+              [
+                'apply',
+                '--cached',
+                '--whitespace=nowarn',
+                ...(part.zero ? ['--unidiff-zero'] : []),
+                '-',
+              ],
+              { ...options, input: part.patch },
+            );
+          }
+        }
         if (branch.oid) await isolated('read-tree', branch.oid);
         else await isolated('read-tree', '--empty');
         const hunks = new Map<string, Change[]>();
@@ -156,7 +320,8 @@ export function createCommitPlans(
           const files = await verify();
           const sync: string[] = [];
           for (const change of group.changes) {
-            const { path, paths, staged, hunk, wholeDiff } = change;
+            const { path, paths, staged, hunk, block, ranges, wholeDiff } =
+              change;
             if (staged) {
               await isolated(
                 '--literal-pathspecs',
@@ -171,7 +336,7 @@ export function createCommitPlans(
             const file = files.find((f) => f.path === path);
             if (!file || hasStagedChanges(file)) changed();
             sync.push(path);
-            if (hunk) {
+            if (hunk || block || ranges) {
               if ((await worktreeHash(path)) !== change.worktreeHash) changed();
               // Rebuild this file from its original index version. Applying
               // bottom-up keeps the original line numbers valid after inserts.
@@ -191,9 +356,15 @@ export function createCommitPlans(
                 '--',
                 path,
               );
-              for (const part of selected.sort((a, b) => b.hunk! - a.hunk!)) {
+              for (const part of partialsFor(selected)) {
                 await runGit(
-                  ['apply', '--cached', '--whitespace=nowarn', '-'],
+                  [
+                    'apply',
+                    '--cached',
+                    '--whitespace=nowarn',
+                    ...(part.zero ? ['--unidiff-zero'] : []),
+                    '-',
+                  ],
                   { ...options, input: part.patch },
                 );
               }

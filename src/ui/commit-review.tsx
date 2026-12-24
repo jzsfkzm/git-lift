@@ -36,9 +36,13 @@ export function CommitReview({
         JSON.stringify(c.path) +
         (c.staged
           ? ' (staged)'
-          : c.hunk
-            ? ' (hunk ' + c.hunk + ')'
-            : ' (whole file)'),
+          : c.ranges
+            ? ' (selected lines)'
+            : c.block
+              ? ' (block ' + c.block + ')'
+              : c.hunk
+                ? ' (hunk ' + c.hunk + ')'
+                : ' (whole file)'),
     ),
     '',
     ...group.changes.map((c) => c.patch),

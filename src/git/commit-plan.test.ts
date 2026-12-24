@@ -54,6 +54,102 @@ describe('split commits', () => {
     expect(await repo.git('status', '--short')).toBe('');
   });
 
+  it('splits nearby edits within one ordinary hunk into separate commits', async () => {
+    await repo.write('file', 'one\ntwo\nthree\nfour\nfive\n');
+    await repo.commitAll('base');
+    await repo.write('file', 'ONE\ntwo\nthree\nFOUR\nfive\n');
+    const review = await git.reviewPlan([
+      { message: 'first', changes: [{ path: 'file', block: 1 }] },
+      { message: 'second', changes: [{ path: 'file', block: 2 }] },
+    ]);
+    await git.commitPlan(review, jest.fn());
+    expect(await repo.git('show', 'HEAD~:file')).toBe(
+      'ONE\ntwo\nthree\nfour\nfive\n',
+    );
+    expect(await repo.git('show', 'HEAD:file')).toBe(
+      'ONE\ntwo\nthree\nFOUR\nfive\n',
+    );
+    expect(await repo.git('status', '--short')).toBe('');
+  });
+
+  it('splits adjacent additions in one change block across commits', async () => {
+    await repo.write('file', 'begin\nend\n');
+    await repo.commitAll('base');
+    await repo.write('file', 'begin\nalpha\nbeta\nend\n');
+    const diff = (
+      await git.getDiff((await git.getStatus()).files[0]!, { staged: false })
+    ).split('\n');
+    const alpha = diff.indexOf('+alpha') + 1;
+    const beta = diff.indexOf('+beta') + 1;
+    const review = await git.reviewPlan([
+      {
+        message: 'alpha',
+        changes: [{ path: 'file', ranges: [[alpha, alpha]] }],
+      },
+      { message: 'beta', changes: [{ path: 'file', ranges: [[beta, beta]] }] },
+    ]);
+    await git.commitPlan(review, jest.fn());
+    expect(await repo.git('show', 'HEAD~:file')).toBe('begin\nalpha\nend\n');
+    expect(await repo.git('show', 'HEAD:file')).toBe(
+      'begin\nalpha\nbeta\nend\n',
+    );
+    expect(await repo.git('status', '--short')).toBe('');
+  });
+
+  it('rejects duplicate changed lines and ranges without changes', async () => {
+    await repo.write('file', 'begin\nend\n');
+    await repo.commitAll('base');
+    await repo.write('file', 'begin\nalpha\nbeta\nend\n');
+    const diff = (
+      await git.getDiff((await git.getStatus()).files[0]!, { staged: false })
+    ).split('\n');
+    const alpha = diff.indexOf('+alpha') + 1;
+    await expect(
+      git.reviewPlan([
+        {
+          message: 'one',
+          changes: [{ path: 'file', ranges: [[alpha, alpha]] }],
+        },
+        {
+          message: 'two',
+          changes: [{ path: 'file', ranges: [[alpha, alpha]] }],
+        },
+      ]),
+    ).rejects.toThrow('Overlapping');
+    await expect(
+      git.reviewPlan([
+        { message: 'bad', changes: [{ path: 'file', ranges: [[1, 1]] }] },
+      ]),
+    ).rejects.toThrow('No changed lines');
+  });
+
+  it('rejects mixing blocks and hunks for the same file', async () => {
+    await repo.write('file', 'one\ntwo\nthree\nfour\n');
+    await repo.commitAll('base');
+    await repo.write('file', 'ONE\ntwo\nthree\nFOUR\n');
+    await expect(
+      git.reviewPlan([
+        { message: 'one', changes: [{ path: 'file', block: 1 }] },
+        { message: 'two', changes: [{ path: 'file', hunk: 1 }] },
+      ]),
+    ).rejects.toThrow('Overlapping');
+  });
+
+  it('checks later partial patches before creating the first commit', async () => {
+    await repo.write('file', 'one\ntwo\nthree\nfour\nfive\n');
+    await repo.commitAll('base');
+    await repo.write('file', 'ONE\ntwo\nthree\nFOUR\nfive\n');
+    const review = await git.reviewPlan([
+      { message: 'first', changes: [{ path: 'file', block: 1 }] },
+      { message: 'second', changes: [{ path: 'file', block: 2 }] },
+    ]);
+    review.groups[1]!.changes[0]!.patch =
+      review.groups[1]!.changes[0]!.patch.replace('-four', '-wrong');
+    await expect(git.commitPlan(review, jest.fn())).rejects.toThrow();
+    expect(await repo.git('log', '-1', '--format=%s')).toBe('base\n');
+    expect(await repo.git('status', '--short')).toBe(' M file\n');
+  });
+
   it('rejects overlaps and changed files before committing', async () => {
     await repo.write('one', 'new');
     await repo.write('two', 'another');

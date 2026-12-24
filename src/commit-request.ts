@@ -37,6 +37,53 @@ function group(value: unknown, split: boolean): Group {
       changes.push({ path: entry.path, hunk: entry.hunk });
     }
   }
+  if ('blocks' in value) {
+    if (!split || !Array.isArray(value.blocks)) invalid();
+    for (const entry of value.blocks as unknown[]) {
+      if (
+        !entry ||
+        typeof entry !== 'object' ||
+        !('path' in entry) ||
+        typeof entry.path !== 'string' ||
+        !('block' in entry) ||
+        typeof entry.block !== 'number' ||
+        !Number.isSafeInteger(entry.block) ||
+        entry.block < 1
+      )
+        invalid();
+      changes.push({ path: entry.path, block: entry.block });
+    }
+  }
+  if ('lines' in value) {
+    if (!split || !Array.isArray(value.lines)) invalid();
+    for (const entry of value.lines as unknown[]) {
+      if (
+        !entry ||
+        typeof entry !== 'object' ||
+        !('path' in entry) ||
+        typeof entry.path !== 'string' ||
+        !entry.path ||
+        !('ranges' in entry) ||
+        !Array.isArray(entry.ranges) ||
+        !entry.ranges.length
+      )
+        invalid();
+      const ranges: [number, number][] = entry.ranges.map((range: unknown) => {
+        if (
+          !Array.isArray(range) ||
+          range.length !== 2 ||
+          !range.every(
+            (n: unknown) =>
+              typeof n === 'number' && Number.isSafeInteger(n) && n > 0,
+          ) ||
+          range[0] > range[1]
+        )
+          invalid();
+        return [range[0] as number, range[1] as number];
+      });
+      changes.push({ path: entry.path, ranges });
+    }
+  }
   if (split && (!changes.length || /\p{Cc}/u.test(value.commit))) invalid();
   return { message: value.commit.trim(), changes };
 }

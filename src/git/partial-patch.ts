@@ -21,13 +21,19 @@ export function patchTargets(text: string): PatchTarget[] {
  */
 export function partialPatch(
   text: string,
-  row: number,
+  row: number | readonly number[],
   staged: boolean,
 ): string {
   const lines = text.split('\n');
-  const target = patchTargets(text).find((item) => item.row === row);
+  const rows = typeof row === 'number' ? [row] : row;
+  const targets = patchTargets(text);
+  const byRow = new Map(targets.map((item) => [item.row, item.hunk]));
+  const selectedRows = new Set(rows);
+  const target = targets.find((item) => item.row === rows[0]);
   if (
     !target ||
+    (staged && typeof row !== 'number') ||
+    rows.some((n) => byRow.get(n) !== target.hunk) ||
     text.includes('\uFFFD') ||
     lines.filter((line) => line.startsWith('diff --git ')).length !== 1
   )
@@ -61,7 +67,7 @@ export function partialPatch(
   for (let i = hunk + 1; i < lines.length; i++) {
     const line = lines[i]!;
     if (!line || header.test(line)) break;
-    const selected = row === hunk || i === row;
+    const selected = selectedRows.has(hunk) || selectedRows.has(i);
     const prefix = line[0];
     if (prefix !== ' ' && prefix !== '+' && prefix !== '-')
       throw new Error('Unsupported patch format');
@@ -76,7 +82,7 @@ export function partialPatch(
       removed = 0;
     } else if (prefix === (staged ? '+' : '-')) {
       body.push((selected ? '-' : ' ') + content);
-    } else if (staged && row !== hunk) {
+    } else if (staged && !selectedRows.has(hunk)) {
       // Git groups removals before additions. Restore the nth removed line
       // after up to n-1 retained replacements in the same change block.
       if (selected) {
