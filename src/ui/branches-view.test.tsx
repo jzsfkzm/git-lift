@@ -136,6 +136,7 @@ describe('BranchesView', () => {
       await waitFor(() => expect(ui.screen()).toContain('c prepare commits'));
       await ui.press('c');
       await waitFor(() => expect(ui.screen()).toContain('reply'));
+      await waitFor(() => expect(ui.screen()).toContain('ctrl+t threads'));
       await ui.press('\x14');
       await waitFor(() =>
         expect(ui.screen()).toContain('Conversation threads'),

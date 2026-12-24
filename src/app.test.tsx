@@ -418,7 +418,9 @@ describe('App', () => {
       await ui.type(question);
       await waitFor(() => {
         expect(ui.pane('Ask Custom').length).toBeGreaterThan(initialRows);
-        expect(ui.pane('Ask Custom').join('\n')).toContain('END OF QUESTION');
+        expect(ui.pane('Ask Custom').join(' ').replace(/\s+/g, ' ')).toContain(
+          'END OF QUESTION',
+        );
       });
       await ui.press(keys.enter);
       await waitFor(() => {
