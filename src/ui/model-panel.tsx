@@ -49,6 +49,13 @@ function modelLabel(provider: Provider, id = ''): string {
   return provider.name + ' · ' + id;
 }
 
+function displayConversation(history: string): string {
+  return history
+    .replace(/^Question: /gm, '\nYou:\n')
+    .replace(/^Answer: /gm, '\nAssistant:\n')
+    .trimStart();
+}
+
 export function ModelPanel({
   context,
   initialQuestion,
@@ -181,9 +188,9 @@ export function ModelPanel({
     activeRef.current = thread;
     setActive(thread);
     history.current = thread.history;
-    setQuestion(thread.history ? thread.title : '');
-    setDisplayHistory('');
-    setAnswer(thread.history);
+    setQuestion('');
+    setDisplayHistory(thread.history);
+    setAnswer('');
     setFailure(storage.error ? 'Could not load threads: ' + storage.error : '');
     setDraft('');
     setThreadPicker(false);
@@ -212,12 +219,15 @@ export function ModelPanel({
     height - PANE_CHROME_ROWS - inputHeight - Number(busy),
   );
   const content =
-    question && !switching
-      ? (displayHistory ? displayHistory + '\n\n' : '') +
-        'You:\n' +
-        question +
-        '\n\n' +
-        answer +
+    (question || displayHistory) && !switching
+      ? (displayHistory ? displayConversation(displayHistory) : '') +
+        (question
+          ? (displayHistory ? '\n\n' : '') +
+            'You:\n' +
+            question +
+            '\n\nAssistant:\n' +
+            answer
+          : '') +
         (failure ? '\n' + failure : '')
       : (editing === 'question'
           ? ''
@@ -256,10 +266,14 @@ export function ModelPanel({
     startAtEnd
       ? lines.length
       : displayHistory
-        ? wrap(cleanOutput(displayHistory), Math.max(1, width - 4), {
-            hard: true,
-            trim: false,
-          }).split('\n').length + 1
+        ? wrap(
+            cleanOutput(displayConversation(displayHistory)),
+            Math.max(1, width - 4),
+            {
+              hard: true,
+              trim: false,
+            },
+          ).split('\n').length + 1
         : 0,
   );
   function submit(value: string, interrupt = false) {
@@ -410,7 +424,7 @@ export function ModelPanel({
         close();
         return;
       }
-      if (question && !switching) {
+      if ((question || displayHistory) && !switching) {
         const amount = scrollAmount(input, key, bodyHeight);
         if (amount !== undefined) scroll.scrollBy(amount);
         else if (key.downArrow || input === 'j') scroll.scrollBy(1);
@@ -507,7 +521,11 @@ export function ModelPanel({
   return (
     <Box flexDirection="column" width={width} height={height}>
       <Pane
-        title={question && !switching ? label : 'Ask a model · ' + label}
+        title={
+          (question || displayHistory) && !switching
+            ? label
+            : 'Ask a model · ' + label
+        }
         width={width}
         height={height - inputHeight}
         isFocused
@@ -515,7 +533,18 @@ export function ModelPanel({
         {lines
           .slice(scroll.offset, scroll.offset + bodyHeight)
           .map((line, i) => (
-            <Text key={i} wrap="truncate-end">
+            <Text
+              key={i}
+              wrap="truncate-end"
+              bold={line === 'You:' || line === 'Assistant:'}
+              color={
+                line === 'You:'
+                  ? 'cyan'
+                  : line === 'Assistant:'
+                    ? 'green'
+                    : undefined
+              }
+            >
               {line || ' '}
             </Text>
           ))}
@@ -562,8 +591,8 @@ export function ModelPanel({
             }}
           />
           <Text dimColor wrap="truncate-end">
-            {question && 'pgup/pgdn scroll · '}
             {queue.length > 0 && `queued (${queue.length}) · `}
+            {(question || displayHistory) && 'pgup/pgdn scroll · '}
             {!busy && !queue.length && 'ctrl+t threads · '}
             enter send/queue · ctrl+enter interrupt · alt+enter newline · esc
             cancel
@@ -584,7 +613,7 @@ export function ModelPanel({
         />
       ) : (
         <Text wrap="truncate-end">
-          {question && !switching
+          {(question || displayHistory) && !switching
             ? committing
               ? 'Committing…'
               : 'esc/q cancel'
