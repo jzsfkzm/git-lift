@@ -894,10 +894,13 @@ describe('BranchesView', () => {
         'Push topic to origin/topic and set upstream?',
       ),
     );
-    await ui.press('n');
+    expect(ui.screen()).toContain('P push · any other key cancel');
+    await ui.press('y');
     await waitFor(() => expect(ui.screen()).not.toContain('Push topic'));
     expect(await remote.git('branch', '--list', 'topic')).toBe('');
-    await ui.press('P', 'y');
+    await ui.press('P');
+    await waitFor(() => expect(ui.screen()).toContain('Push topic to'));
+    await ui.press('P');
     await waitFor(() =>
       expect(ui.screen()).toContain('Pushed topic to origin/topic'),
     );
@@ -929,7 +932,7 @@ describe('BranchesView', () => {
     await waitFor(() =>
       expect(ui.screen()).toContain('Push main to origin/main?'),
     );
-    await ui.press('y');
+    await ui.press('P');
     await waitFor(() =>
       expect(ui.screen()).toContain('Pushed main to origin/main'),
     );

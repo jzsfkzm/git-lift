@@ -98,6 +98,7 @@ export function BranchesView({
       const name = target.ref.slice('refs/heads/'.length);
       ask({
         kind: 'confirm',
+        confirmWithPushKey: true,
         question:
           'Push ' +
           local.name +
