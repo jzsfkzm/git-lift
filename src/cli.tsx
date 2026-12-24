@@ -65,6 +65,10 @@ async function main(argv: string[]): Promise<number> {
     <App repository={repository} modelPreferences={preferencePath()} />,
     {
       alternateScreen: true,
+      kittyKeyboard: {
+        mode: 'auto',
+        flags: ['reportAllKeysAsEscapeCodes', 'reportAssociatedText'],
+      },
     },
   );
   await app.waitUntilExit();

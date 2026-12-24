@@ -113,9 +113,18 @@ export function ModelPanel({
   );
   const [question, setQuestion] = useState('');
   const [answer, setAnswer] = useState('');
+  const [displayHistory, setDisplayHistory] = useState('');
   const [failure, setFailure] = useState('');
   const [busy, setBusy] = useState(false);
   const request = useRef<AbortController | null>(null);
+  const pending = useRef<string[]>([]);
+  const [queue, setQueue] = useState<string[]>([]);
+  const running = useRef(false);
+  const resumeTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  function updateQueue(values: string[]) {
+    pending.current = values;
+    setQueue(values);
+  }
   const [storage] = useState(() => {
     try {
       return { threads: readThreads(threadsPath), error: '' };
@@ -130,17 +139,25 @@ export function ModelPanel({
   const [openedThread, setOpenedThread] = useState(0);
   const [startAtEnd, setStartAtEnd] = useState(false);
   const history = useRef('');
+  const activeRef = useRef(active);
+  const threadsRef = useRef(threads);
   function updateThread(text: string, title?: string) {
     history.current = text;
     const next = {
-      ...active,
+      ...activeRef.current,
       history: text,
-      title: active.history
-        ? active.title
-        : title?.trim().replace(/\s+/g, ' ').slice(0, 80) || active.title,
+      title: activeRef.current.history
+        ? activeRef.current.title
+        : title?.trim().replace(/\s+/g, ' ').slice(0, 80) ||
+          activeRef.current.title,
     };
+    activeRef.current = next;
     setActive(next);
-    const updated = [next, ...threads.filter((item) => item.id !== next.id)];
+    const updated = [
+      next,
+      ...threadsRef.current.filter((item) => item.id !== next.id),
+    ];
+    threadsRef.current = updated;
     setThreads(updated);
     if (threadsPath && !storage.error) {
       try {
@@ -154,16 +171,25 @@ export function ModelPanel({
   function openThread(thread: Thread) {
     setOpenedThread((value) => value + 1);
     setStartAtEnd(true);
+    activeRef.current = thread;
     setActive(thread);
     history.current = thread.history;
     setQuestion(thread.history ? thread.title : '');
+    setDisplayHistory('');
     setAnswer(thread.history);
     setFailure(storage.error ? 'Could not load threads: ' + storage.error : '');
     setDraft('');
     setThreadPicker(false);
     setEditing('question');
   }
-  useEffect(() => () => request.current?.abort(), []);
+  useEffect(
+    () => () => {
+      pending.current = [];
+      clearTimeout(resumeTimer.current);
+      request.current?.abort();
+    },
+    [],
+  );
   const inputRows = Math.min(
     Math.max(1, Math.floor(height / 2) - PANE_CHROME_ROWS - 1),
     wrap(draft + ' ', Math.max(1, width - 4), {
@@ -180,7 +206,12 @@ export function ModelPanel({
   );
   const content =
     question && !switching
-      ? 'You:\n' + question + '\n\n' + answer + (failure ? '\n' + failure : '')
+      ? (displayHistory ? displayHistory + '\n\n' : '') +
+        'You:\n' +
+        question +
+        '\n\n' +
+        answer +
+        (failure ? '\n' + failure : '')
       : (editing === 'question'
           ? ''
           : choices
@@ -215,61 +246,128 @@ export function ModelPanel({
     switching ? 'picker' : question + ':' + openedThread,
     lines.length,
     bodyHeight,
-    startAtEnd ? lines.length : 0,
+    startAtEnd
+      ? lines.length
+      : displayHistory
+        ? wrap(cleanOutput(displayHistory), Math.max(1, width - 4), {
+            hard: true,
+            trim: false,
+          }).split('\n').length + 1
+        : 0,
   );
-  function submit(value: string) {
+  function submit(value: string, interrupt = false) {
+    if (running.current) {
+      updateQueue(
+        interrupt ? [value, ...pending.current] : [...pending.current, value],
+      );
+      if (interrupt) request.current?.abort();
+      return;
+    }
+    running.current = true;
     setStartAtEnd(false);
-    const controller = new AbortController();
-    request.current = controller;
-    setDraft('');
-    setQuestion(value);
     setBusy(true);
-    setFailure('');
-    setAnswer('');
-    const input = modelPrompt(context, history.current.slice(-32000), value);
-    let reply = '';
     async function execute() {
+      let next: string | undefined = value;
       try {
-        await runModel(
-          provider,
-          model,
-          input,
-          AbortSignal.any([controller.signal, AbortSignal.timeout(180000)]),
-          (text) => {
-            reply = text;
-            setAnswer(text);
-          },
-          workspace,
-          updateUsage,
-        );
-        if (controller.signal.aborted) return;
-        updateThread(
-          history.current + '\nQuestion: ' + value + '\nAnswer: ' + reply,
-          value,
-        );
-        const action = commitRequest(reply);
-        if (action?.groups) {
-          const review = await reviewPlan(action.groups);
-          if (!controller.signal.aborted) setPlan(review);
-        } else if (action) {
-          const snapshot = await getStagedSnapshot(action.paths);
-          if (controller.signal.aborted) return;
-          await commit(action.message, snapshot);
-          setAnswer('Committed: ' + action.message);
+        while (next !== undefined) {
+          const current: string = next;
+          const controller = new AbortController();
+          request.current = controller;
+          setDisplayHistory(history.current);
+          setQuestion(current);
+          setFailure('');
+          setAnswer('');
+          const input = modelPrompt(
+            context,
+            history.current.slice(-32000),
+            current,
+          );
+          let reply = '';
+          let recorded = false;
+          try {
+            await runModel(
+              provider,
+              model,
+              input,
+              AbortSignal.any([controller.signal, AbortSignal.timeout(180000)]),
+              (text) => {
+                if (!controller.signal.aborted) {
+                  reply = text;
+                  setAnswer(text);
+                }
+              },
+              workspace,
+              updateUsage,
+            );
+            if (!controller.signal.aborted) {
+              updateThread(
+                history.current +
+                  '\nQuestion: ' +
+                  current +
+                  '\nAnswer: ' +
+                  reply,
+                current,
+              );
+              recorded = true;
+              const action = commitRequest(reply);
+              if (action?.groups) {
+                const review = await reviewPlan(action.groups);
+                if (!controller.signal.aborted) {
+                  setPlan(review);
+                  break;
+                }
+              } else if (action) {
+                const snapshot = await getStagedSnapshot(action.paths);
+                if (!controller.signal.aborted) {
+                  await commit(action.message, snapshot);
+                  setAnswer('Committed: ' + action.message);
+                }
+              }
+            }
+          } catch (error) {
+            if (!controller.signal.aborted) {
+              setFailure(cleanOutput(errorMessage(error)));
+              if (!pending.current.length) break;
+            }
+          } finally {
+            if (!recorded) {
+              updateThread(
+                history.current +
+                  '\nQuestion: ' +
+                  current +
+                  '\nAnswer: ' +
+                  reply +
+                  (controller.signal.aborted
+                    ? '\n[Interrupted]'
+                    : '\n[Failed]'),
+                current,
+              );
+            }
+            if (provider.name === 'Codex') refreshUsage();
+          }
+          next = pending.current[0];
+          if (next !== undefined) updateQueue(pending.current.slice(1));
         }
-      } catch (error) {
-        setFailure(cleanOutput(errorMessage(error)));
       } finally {
-        if (provider.name === 'Codex') refreshUsage();
+        request.current = null;
+        running.current = false;
         setBusy(false);
-        if (!controller.signal.aborted) setEditing('question');
       }
     }
     run(execute);
   }
+  function resumeQueue() {
+    resumeTimer.current = setTimeout(() => {
+      const next = pending.current[0];
+      if (next !== undefined && !running.current) {
+        updateQueue(pending.current.slice(1));
+        submit(next);
+      }
+    }, 0);
+  }
   useInput(
     (input, key) => {
-      if (key.ctrl && input === 't' && !busy) {
+      if (key.ctrl && input === 't' && !busy && !queue.length) {
         setThreadIndex(0);
         setThreadPicker(true);
         return;
@@ -336,6 +434,7 @@ export function ModelPanel({
         cancel={() => {
           setPlan(undefined);
           setAnswer('Commit plan cancelled.');
+          resumeQueue();
         }}
         approve={(approved) => {
           run(async () => {
@@ -357,6 +456,7 @@ export function ModelPanel({
               updateThread(history.current + '\n' + summary());
               setCommitting(false);
               setEditing('question');
+              resumeQueue();
             }
           });
         }}
@@ -421,18 +521,23 @@ export function ModelPanel({
               label: 'Ask ' + label,
               initialValue: draft,
               onTab: (value) => {
+                if (busy || queue.length) return;
                 setDraft(value);
                 setSwitching(true);
                 setEditing(undefined);
               },
               onCancel: close,
-              onSubmit: submit,
+              keepOpen: true,
+              onInterrupt: (value) => submit(value, true),
+              onSubmit: (value) => submit(value),
             }}
           />
           <Text dimColor wrap="truncate-end">
             {question && 'pgup/pgdn scroll · '}
-            ctrl+t threads · enter send · alt+enter / ctrl+j newline · tab model
-            · esc cancel
+            {queue.length > 0 && `queued (${queue.length}) · `}
+            {!busy && !queue.length && 'ctrl+t threads · '}
+            enter send/queue · ctrl+enter interrupt · alt+enter newline · esc
+            cancel
           </Text>
         </Pane>
       ) : editing === 'model' ? (

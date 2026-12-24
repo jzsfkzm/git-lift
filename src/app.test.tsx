@@ -356,6 +356,45 @@ describe('App', () => {
     }
   });
 
+  it('queues follow-ups and interrupts the current answer', async () => {
+    await createRepo();
+    const env = jest.replaceProperty(process, 'env', {
+      ...process.env,
+      GIT_LIFT_MODEL: JSON.stringify([
+        process.execPath,
+        '-e',
+        "const s=require('fs').readFileSync(0,'utf8');const q=s.split('\\nQuestion: ').at(-1);const ok=q==='urgent'?s.includes('Question: first')&&s.includes('[Interrupted]'):q==='queued'?s.includes('Question: first')&&s.includes('Answer: answered urgent'):true;setTimeout(()=>console.log((ok?'answered ':'missing history ')+q),800)",
+      ]),
+    });
+    try {
+      const ui = await renderApp(repo);
+      await waitFor(() => expect(ui.pane('Diff')).toContain('+one'));
+      await ui.press('/');
+      await waitFor(() => expect(ui.screen()).toContain('Ask a model'));
+      await ui.press(keys.enter);
+      await waitFor(() => expect(ui.screen()).toContain('Ask Custom'));
+      await ui.type('first');
+      await ui.press(keys.enter);
+      await waitFor(() => expect(ui.screen()).toContain('Waiting for model'));
+      await ui.type('queued');
+      await ui.press(keys.enter);
+      await waitFor(() => expect(ui.screen()).toContain('queued (1)'));
+      await ui.type('urgent');
+      await ui.press('\u001b[13;5u');
+      await waitFor(
+        () => expect(ui.screen()).toContain('answered urgent'),
+        5000,
+      );
+      await waitFor(() => expect(ui.screen()).toContain('queued'), 5000);
+      await waitFor(
+        () => expect(ui.screen()).toContain('answered queued'),
+        5000,
+      );
+    } finally {
+      env.restore();
+    }
+  });
+
   it('grows a boxed draft and wraps the whole submitted question', async () => {
     await createRepo();
     const env = jest.replaceProperty(process, 'env', {

@@ -9,6 +9,8 @@ export type Prompt =
       label: string;
       initialValue?: string;
       onTab?: (value: string) => void;
+      onInterrupt?: (value: string) => void;
+      keepOpen?: boolean;
       onCancel?: () => void;
       /** Accept an empty answer. By default Enter on an empty line does nothing. */
       allowEmpty?: boolean;
@@ -90,11 +92,14 @@ function TextPrompt({
     });
   };
 
-  const submit = () => {
+  const submit = (interrupt = false) => {
     const answer = latest.current.value;
     if (answer.trim() || prompt.allowEmpty) {
-      onClose();
-      prompt.onSubmit(multiline ? answer : answer.trim());
+      if (prompt.keepOpen) update({ value: '', cursor: 0 });
+      else onClose();
+      const value = multiline ? answer : answer.trim();
+      if (interrupt && prompt.onInterrupt) prompt.onInterrupt(value);
+      else prompt.onSubmit(value);
     }
   };
 
@@ -105,6 +110,8 @@ function TextPrompt({
       (prompt.onCancel ?? onClose)();
     } else if (key.tab && prompt.onTab) {
       prompt.onTab(value);
+    } else if (prompt.onInterrupt && key.return && (key.shift || key.ctrl)) {
+      submit(true);
     } else if (
       multiline &&
       ((key.return && (key.meta || key.shift)) || (key.ctrl && input === 'j'))
