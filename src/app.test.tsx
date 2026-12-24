@@ -617,6 +617,7 @@ describe('App', () => {
       await new Promise((resolve) => setTimeout(resolve, 50));
       await ui.type('quick');
       await ui.press(keys.pageDown);
+      await ui.press(keys.pageDown);
       await waitFor(() => {
         expect(ui.pane('Custom')).toContain('last line');
         expect(ui.pane('Ask Custom')).toContain('quick');
