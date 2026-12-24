@@ -147,6 +147,8 @@ export function ModelPanel({
   const [threads, setThreads] = useState(storage.threads);
   const [active, setActive] = useState(() => newThread());
   const [threadPicker, setThreadPicker] = useState(false);
+  const [queuePicker, setQueuePicker] = useState(false);
+  const [queueIndex, setQueueIndex] = useState(0);
   const [threadIndex, setThreadIndex] = useState(0);
   const [openedThread, setOpenedThread] = useState(0);
   const [startAtEnd, setStartAtEnd] = useState(false);
@@ -407,6 +409,11 @@ export function ModelPanel({
   }
   useInput(
     (input, key) => {
+      if (key.ctrl && input === 'o' && queue.length) {
+        setQueueIndex(0);
+        setQueuePicker(true);
+        return;
+      }
       if (key.ctrl && input === 't' && !busy && !queue.length) {
         setThreadIndex(0);
         setThreadPicker(true);
@@ -447,12 +454,27 @@ export function ModelPanel({
     {
       isActive:
         !threadPicker &&
+        !queuePicker &&
         !plan &&
         !committing &&
         !picking &&
         (!editing || editing === 'question'),
     },
   );
+  if (queuePicker)
+    return (
+      <QueuePicker
+        queue={queue}
+        index={queueIndex}
+        select={setQueueIndex}
+        width={width}
+        height={height}
+        remove={(index) =>
+          updateQueue(pending.current.filter((_, i) => i !== index))
+        }
+        close={() => setQueuePicker(false)}
+      />
+    );
   if (threadPicker)
     return (
       <ThreadPicker
@@ -591,8 +613,8 @@ export function ModelPanel({
             }}
           />
           <Text dimColor wrap="truncate-end">
-            {queue.length > 0 && `queued (${queue.length}) · `}
             {(question || displayHistory) && 'pgup/pgdn scroll · '}
+            {queue.length > 0 && `queued (${queue.length}) · ctrl+o view · `}
             {!busy && !queue.length && 'ctrl+t threads · '}
             enter send/queue · ctrl+enter interrupt · alt+enter newline · esc
             cancel
@@ -702,6 +724,62 @@ function VersionPicker({
       <Text wrap="truncate-end">
         ↑/↓ version · enter select · m custom · esc/q close
       </Text>
+    </Box>
+  );
+}
+
+function QueuePicker({
+  queue,
+  index,
+  select,
+  width,
+  height,
+  remove,
+  close,
+}: {
+  queue: string[];
+  index: number;
+  select: (index: number) => void;
+  width: number;
+  height: number;
+  remove: (index: number) => void;
+  close: () => void;
+}) {
+  const selected = Math.min(index, Math.max(0, queue.length - 1));
+  const { start, end } = scrollWindow(
+    queue.length,
+    selected,
+    Math.max(1, height - PANE_CHROME_ROWS - 1),
+  );
+  useInput((input, key) => {
+    if (key.escape || input === 'q') close();
+    else if (input === 'd' && queue.length) remove(selected);
+    else {
+      const next = moveSelection(input, key, selected, queue.length);
+      if (next !== undefined) select(next);
+    }
+  });
+  return (
+    <Box flexDirection="column" width={width} height={height}>
+      <Pane
+        title="Queued follow-ups"
+        width={width}
+        height={height - 1}
+        isFocused
+      >
+        {queue.length === 0 && <Text dimColor>No queued follow-ups.</Text>}
+        {queue.slice(start, end).map((message, i) => (
+          <Text
+            key={start + i}
+            inverse={start + i === selected}
+            wrap="truncate-end"
+          >
+            {start + i === selected ? '❯ ' : '  '}
+            {message.replace(/\s+/g, ' ')}
+          </Text>
+        ))}
+      </Pane>
+      <Text wrap="truncate-end">↑/↓ select · d remove · esc close</Text>
     </Box>
   );
 }

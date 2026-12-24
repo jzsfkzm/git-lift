@@ -491,6 +491,48 @@ describe('App', () => {
     }
   });
 
+  it('shows queued follow-ups and removes one without losing the draft', async () => {
+    await createRepo();
+    const env = jest.replaceProperty(process, 'env', {
+      ...process.env,
+      GIT_LIFT_MODEL: JSON.stringify([
+        process.execPath,
+        '-e',
+        "const s=require('fs').readFileSync(0,'utf8');const q=s.split('\\nQuestion: ').at(-1);setTimeout(()=>console.log('answered '+q),1500)",
+      ]),
+    });
+    try {
+      const ui = await renderApp(repo);
+      await waitFor(() => expect(ui.pane('Diff')).toContain('+one'));
+      await ui.press('/', keys.enter);
+      await waitFor(() => expect(ui.screen()).toContain('Ask Custom'));
+      await ui.type('first');
+      await ui.press(keys.enter);
+      await waitFor(() => expect(ui.screen()).toContain('Waiting for model'));
+      await ui.type('remove this');
+      await ui.press(keys.enter);
+      await ui.type('keep this');
+      await ui.press(keys.enter);
+      await waitFor(() => expect(ui.screen()).toContain('queued (2)'));
+      await ui.type('draft');
+      await ui.press('\u000f');
+      await waitFor(() => expect(ui.screen()).toContain('Queued follow-ups'));
+      expect(ui.screen()).toContain('remove this');
+      expect(ui.screen()).toContain('keep this');
+      await ui.press('d');
+      await waitFor(() => expect(ui.screen()).not.toContain('remove this'));
+      await ui.press(keys.escape);
+      await waitFor(() => expect(ui.screen()).toContain('draft'));
+      await waitFor(
+        () => expect(ui.screen()).toContain('answered keep this'),
+        6000,
+      );
+      expect(ui.screen()).not.toContain('answered remove this');
+    } finally {
+      env.restore();
+    }
+  });
+
   it('grows a boxed draft and wraps the whole submitted question', async () => {
     await createRepo();
     const env = jest.replaceProperty(process, 'env', {
