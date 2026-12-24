@@ -75,6 +75,7 @@ export function BranchesView({
   }>();
 
   const pushInfo = useLoader(repository.getPushInfo, revision);
+  const rewordAvailability = useLoader(repository.canRewordCommits, revision);
   function askPush(local: Branch) {
     const info = pushInfo.value;
     if (!info || pushInfo.isLoading || !info.remotes.length) {
@@ -303,6 +304,15 @@ export function BranchesView({
           : selectable[0];
   const commitIndex = selectedKey ? selectable.indexOf(selectedKey) : 0;
   const selectedRow = selectedKey ? keys.indexOf(selectedKey) : -1;
+  const canEditMessage =
+    focus === 'graph' &&
+    isSettled &&
+    !graph.error &&
+    rows[selectedRow]?.commit !== undefined &&
+    status !== undefined &&
+    !status.files.some((file) => file.conflicted) &&
+    !rewordAvailability.isLoading &&
+    rewordAvailability.value === true;
   const hints = [
     '←/→ pane',
     ...(focus === 'branches' && branch && !branch.current
@@ -325,6 +335,7 @@ export function BranchesView({
       : []),
     'h all',
     ...(focus === 'branches' ? ['c commits'] : []),
+    ...(canEditMessage ? ['e edit message'] : []),
     ...(focus === 'graph' && selectedKey === WORKTREE
       ? ['c prepare commits']
       : []),
@@ -462,6 +473,29 @@ export function BranchesView({
           branch?.name,
           'Prepare commits for all uncommitted changes, including staged, unstaged and untracked files. Group them into as many logical commits as appropriate.',
         );
+      } else if (input === 'e' && canEditMessage) {
+        const commit = rows[selectedRow]?.commit;
+        if (commit) {
+          run(async () => {
+            const message = await repository.getCommitMessage(commit.oid);
+            ask({
+              kind: 'text',
+              label: `Edit message · ${commit.hash}`,
+              multiline: true,
+              initialValue: message,
+              onSubmit: (edited) => {
+                if (edited === message) return;
+                run(async () => {
+                  const rewritten = await repository.rewordCommit(
+                    commit.oid,
+                    edited,
+                  );
+                  setCommitCursor({ branch: branch?.ref, key: rewritten });
+                }, `Updated message for ${commit.hash}`);
+              },
+            });
+          });
+        }
       } else if (key.return && focus === 'graph') {
         const commit = rows[selectedRow]?.commit;
         if (commit && isSettled && !graph.error) {

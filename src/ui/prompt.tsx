@@ -7,6 +7,8 @@ export type Prompt =
   | {
       kind: 'text';
       label: string;
+      /** Open a multiline editor in a dialog. */
+      multiline?: boolean;
       initialValue?: string;
       onTab?: (value: string) => void;
       onInterrupt?: (value: string) => void;

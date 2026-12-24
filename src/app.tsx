@@ -18,6 +18,7 @@ import { Activity, useCallback, useEffect, useRef, useState } from 'react';
 import type { Repository } from './git/repository.js';
 import type { BranchInfo } from './git/status.js';
 import { PromptLine, type Prompt } from './ui/prompt.js';
+import { Pane } from './ui/pane.js';
 import { useLoader } from './ui/use-loader.js';
 import { useOperations, type Message } from './ui/use-operations.js';
 import { useStaleBranches } from './ui/use-stale-branches.js';
@@ -286,7 +287,7 @@ export function App({ repository, initialView, modelPreferences }: AppProps) {
 
       <Box height={messageRows} paddingX={1} alignItems="flex-end">
         <Box flexDirection="column" flexGrow={1} flexShrink={1}>
-          {prompt ? (
+          {prompt && !(prompt.kind === 'text' && prompt.multiline) ? (
             <PromptLine
               prompt={prompt}
               onClose={() => {
@@ -377,6 +378,42 @@ export function App({ repository, initialView, modelPreferences }: AppProps) {
           width={columns}
           height={rows}
         />
+      )}
+      {prompt?.kind === 'text' && prompt.multiline && (
+        <Box
+          position="absolute"
+          left={insetX}
+          top={insetY}
+          width={dialogWidth}
+          height={dialogHeight}
+        >
+          <Box position="absolute" width={dialogWidth} height={dialogHeight}>
+            <Text>
+              {Array<string>(dialogHeight)
+                .fill(' '.repeat(dialogWidth))
+                .join('\n')}
+            </Text>
+          </Box>
+          <Pane
+            title={prompt.label}
+            width={dialogWidth}
+            height={dialogHeight}
+            isFocused
+          >
+            <Text dimColor>
+              Enter save · Shift+Enter or Ctrl+J new line · Esc cancel
+            </Text>
+            <PromptLine
+              prompt={prompt}
+              onClose={() => setPrompt(undefined)}
+              multiline={{
+                width: Math.max(1, dialogWidth - 4),
+                rows: Math.max(1, dialogHeight - 4),
+                onChange: () => undefined,
+              }}
+            />
+          </Pane>
+        </Box>
       )}
       {panel && (
         <Box

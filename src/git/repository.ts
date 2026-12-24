@@ -1,3 +1,4 @@
+import { createRewordOperations, type RewordOperations } from './reword.js';
 import { createCommitPlans, type CommitPlans } from './commit-plan.js';
 import { createBranchOperations, type BranchOperations } from './branches.js';
 import { createHistoryOperations, type HistoryOperations } from './history.js';
@@ -10,7 +11,8 @@ import { createStashOperations, type StashOperations } from './stashes.js';
 export type Repository = {
   /** Absolute path of the working tree's top-level directory. */
   readonly root: string;
-} & CommitPlans &
+} & RewordOperations &
+  CommitPlans &
   StagingOperations &
   BranchOperations &
   HistoryOperations &
@@ -41,6 +43,7 @@ export async function openRepository(cwd: string): Promise<Repository> {
   return {
     root,
     ...staging,
+    ...createRewordOperations(root, git),
     ...createCommitPlans(root, git, staging),
     ...createBranchOperations(git),
     ...createHistoryOperations(git),

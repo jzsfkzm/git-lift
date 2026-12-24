@@ -83,6 +83,96 @@ describe('BranchesView', () => {
     (await repo.git('branch', '--format=%(refname:short)')).trim().split('\n');
   const subjects = (ref: string) => repo.git('log', '--format=%s', ref);
 
+  it('edits a selected commit message and can cancel the editor', async () => {
+    await createBranches();
+    const original = (await repo.git('rev-parse', 'main')).trim();
+    const ui = await open();
+    await ui.press(keys.up, keys.right, keys.down);
+    await waitFor(() => expect(ui.screen()).toContain('e edit message'));
+    await ui.press('e');
+    await waitFor(() => expect(ui.screen()).toContain('Edit message'));
+    expect(ui.screen()).toContain('first commit');
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    await ui.press(keys.escape);
+    await waitFor(() => expect(ui.screen()).not.toContain('Edit message'));
+    expect((await repo.git('rev-parse', 'main')).trim()).toBe(original);
+    await waitFor(() => expect(ui.screen()).toContain('e edit message'));
+    await ui.press('e');
+    await waitFor(() => expect(ui.screen()).toContain('Edit message'));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    await ui.press(keys.ctrlU);
+    await ui.type('changed message');
+    await ui.press(keys.enter);
+    await waitFor(() => expect(ui.screen()).toContain('Updated message'));
+    expect((await repo.git('log', '-1', '--format=%s', 'main')).trim()).toBe(
+      'changed message',
+    );
+    expect((await repo.git('rev-parse', 'topic^')).trim()).toBe(
+      (await repo.git('rev-parse', 'main')).trim(),
+    );
+    await waitFor(() =>
+      expect(ui.pane('Graph').join('\n')).toContain('changed message'),
+    );
+    await waitFor(() => expect(ui.screen()).toContain('e edit message'));
+    await ui.press('e');
+    await waitFor(() => expect(ui.screen()).toContain('Edit message'));
+    expect(ui.screen()).toContain('changed message');
+  });
+
+  it('hides the edit shortcut during a merge conflict and ignores e', async () => {
+    repo = await createTempRepo();
+    await repo.write('file.txt', 'base\n');
+    await repo.commitAll('base');
+    await repo.git('switch', '--quiet', '--create', 'topic');
+    await repo.write('file.txt', 'topic\n');
+    await repo.commitAll('topic');
+    await repo.git('switch', '--quiet', 'main');
+    await repo.write('file.txt', 'main\n');
+    await repo.commitAll('main');
+    await expect(repo.git('merge', 'topic')).rejects.toThrow();
+    const head = (await repo.git('rev-parse', 'HEAD')).trim();
+    const ui = await open();
+    await waitFor(() => expect(ui.screen()).toContain('Uncommitted changes'));
+    await ui.press(keys.right, keys.down);
+    await waitFor(() => expect(ui.pane('Graph').join('\n')).toContain('main'));
+    expect(ui.screen()).not.toContain('e edit message');
+    await ui.press('e');
+    expect(ui.screen()).not.toContain('Edit message');
+    expect((await repo.git('rev-parse', 'HEAD')).trim()).toBe(head);
+  });
+
+  it('hides editing while a conflict-free merge is awaiting completion', async () => {
+    await createBranches();
+    await repo.write('main.txt', 'main\n');
+    await repo.commitAll('main work');
+    await repo.git('merge', '--no-ff', '--no-commit', 'topic');
+    const ui = await open();
+    await waitFor(() => expect(ui.screen()).toContain('Uncommitted changes'));
+    await expect(ui.repository.canRewordCommits()).rejects.toThrow(
+      'MERGE_HEAD',
+    );
+    await ui.press(keys.right, keys.down);
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(ui.screen()).not.toContain('e edit message');
+    await ui.press('e');
+    expect(ui.screen()).not.toContain('Edit message');
+  });
+
+  it('keeps message editing available with ordinary local changes', async () => {
+    await createBranches();
+    await repo.write('file.txt', 'unstaged\n');
+    const ui = await open();
+    await waitFor(() => expect(ui.screen()).toContain('Uncommitted changes'));
+    await ui.press(keys.right);
+    expect(ui.screen()).not.toContain('e edit message');
+    await ui.press('e');
+    expect(ui.screen()).not.toContain('Edit message');
+    await ui.press(keys.down);
+    await waitFor(() => expect(ui.screen()).toContain('e edit message'));
+    await ui.press('e');
+    await waitFor(() => expect(ui.screen()).toContain('Edit message'));
+  });
+
   it('moves between panes and shows the selected commit diff', async () => {
     await createBranches();
     const ui = await open();
