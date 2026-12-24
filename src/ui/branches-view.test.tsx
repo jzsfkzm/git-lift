@@ -118,7 +118,7 @@ describe('BranchesView', () => {
     });
   });
 
-  it('prepares an editable commit request from the worktree graph row', async () => {
+  it('immediately prepares commits without saving a thread from the worktree graph row', async () => {
     await createBranches();
     await repo.write('new.txt', 'pending\n');
     const env = jest.replaceProperty(process, 'env', {
@@ -135,15 +135,12 @@ describe('BranchesView', () => {
       await ui.press(keys.right);
       await waitFor(() => expect(ui.screen()).toContain('c prepare commits'));
       await ui.press('c');
-      await waitFor(() => expect(ui.screen()).toContain('Ask a model'));
-      await ui.press(keys.enter);
+      await waitFor(() => expect(ui.screen()).toContain('reply'));
+      await ui.press('\x14');
       await waitFor(() =>
-        expect(ui.screen()).toContain(
-          'Prepare commits for all uncommitted changes',
-        ),
+        expect(ui.screen()).toContain('Conversation threads'),
       );
-      await ui.press(keys.escape);
-      await waitFor(() => expect(ui.screen()).not.toContain('Ask a model'));
+      expect(ui.screen()).not.toContain('Prepare commits for all uncommitted');
       expect(await repo.git('status', '--short')).toContain('?? new.txt');
     } finally {
       env.restore();

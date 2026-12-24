@@ -97,7 +97,9 @@ export function ModelPanel({
     preference.models.get(provider.name) ?? provider.configuredModel ?? '';
   const [plan, setPlan] = useState<Plan>();
   const [committing, setCommitting] = useState(false);
-  const [draft, setDraft] = useState(initialQuestion ?? '');
+  const [draft, setDraft] = useState('');
+  const ephemeral = useRef(Boolean(initialQuestion));
+  const initialSubmitted = useRef(false);
   const [switching, setSwitching] = useState(false);
   const [picking, setPicking] = useState(false);
   function choose(value: string) {
@@ -108,7 +110,7 @@ export function ModelPanel({
   }
   const [editing, setEditing] = useState<'question' | 'model' | undefined>(
     () =>
-      provider.name === preference.name &&
+      (Boolean(initialQuestion) || provider.name === preference.name) &&
       (model || !(provider.modelFlag || provider.needsModel))
         ? 'question'
         : undefined,
@@ -155,6 +157,7 @@ export function ModelPanel({
     };
     activeRef.current = next;
     setActive(next);
+    if (ephemeral.current) return;
     const updated = [
       next,
       ...threadsRef.current.filter((item) => item.id !== next.id),
@@ -171,6 +174,7 @@ export function ModelPanel({
       setFailure('Could not load threads: ' + storage.error);
   }
   function openThread(thread: Thread) {
+    ephemeral.current = false;
     setOpenedThread((value) => value + 1);
     setStartAtEnd(true);
     activeRef.current = thread;
@@ -358,6 +362,21 @@ export function ModelPanel({
     }
     run(execute);
   }
+  const submitRef = useRef(submit);
+  useEffect(() => {
+    submitRef.current = submit;
+  });
+  useEffect(() => {
+    if (
+      initialQuestion &&
+      editing === 'question' &&
+      !initialSubmitted.current
+    ) {
+      initialSubmitted.current = true;
+      submitRef.current(initialQuestion);
+    }
+  }, [initialQuestion, editing]);
+
   function resumeQueue() {
     resumeTimer.current = setTimeout(() => {
       const next = pending.current[0];
