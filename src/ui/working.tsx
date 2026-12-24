@@ -13,7 +13,7 @@ export function Working({ label = 'Working...' }: { label?: string }) {
   }, []);
 
   return (
-    <Text color="yellow">
+    <Text color="yellow" wrap="truncate-end">
       {label} {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}
     </Text>
   );

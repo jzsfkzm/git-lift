@@ -220,6 +220,57 @@ function streamedText(line: string, format: Provider['outputFormat']): string {
   return '';
 }
 
+// Activity is display-only: it must never become part of the model's reply.
+function streamedActivity(
+  event: unknown,
+  format: Provider['outputFormat'],
+): string {
+  if (!event || typeof event !== 'object' || !('type' in event)) return '';
+  if (format === 'codex' && event.type === 'item.started' && 'item' in event) {
+    const item = event.item;
+    if (!item || typeof item !== 'object' || !('type' in item)) return '';
+    if (item.type === 'command_execution') {
+      const command =
+        'command' in item && typeof item.command === 'string'
+          ? item.command
+          : '';
+      return command ? 'Running: ' + command : 'Running a command';
+    }
+    if (item.type === 'file_change') return 'Changing files';
+    if (item.type === 'mcp_tool_call') {
+      const tool =
+        'tool' in item && typeof item.tool === 'string' ? item.tool : '';
+      return tool ? 'Using tool: ' + tool : 'Using a tool';
+    }
+    if (item.type === 'web_search') return 'Searching the web';
+  }
+  if (format === 'claude' && event.type === 'assistant' && 'message' in event) {
+    const message = event.message;
+    if (
+      !message ||
+      typeof message !== 'object' ||
+      !('content' in message) ||
+      !Array.isArray(message.content)
+    )
+      return '';
+    const tool = (message.content as unknown[]).find(
+      (block: unknown) =>
+        block &&
+        typeof block === 'object' &&
+        'type' in block &&
+        block.type === 'tool_use',
+    );
+    if (
+      tool &&
+      typeof tool === 'object' &&
+      'name' in tool &&
+      typeof tool.name === 'string'
+    )
+      return 'Using tool: ' + tool.name;
+  }
+  return '';
+}
+
 export async function runModel(
   provider: Provider,
   model: string,
@@ -228,6 +279,7 @@ export async function runModel(
   update: (text: string) => void,
   workspace: string,
   updateUsage?: (usage: ModelUsage) => void,
+  updateActivity?: (activity: string) => void,
 ) {
   signal.throwIfAborted();
   const template = provider.args;
@@ -261,6 +313,20 @@ export async function runModel(
           const line = pending.slice(0, newline);
           pending = pending.slice(newline + 1);
           if (!line.trim()) continue;
+          if (updateActivity) {
+            try {
+              const activity = streamedActivity(
+                JSON.parse(line),
+                provider.outputFormat,
+              );
+              if (activity)
+                updateActivity(
+                  cleanOutput(activity).replace(/\s+/g, ' ').slice(0, 200),
+                );
+            } catch {
+              // Malformed events are handled by the stream parser below.
+            }
+          }
           if (provider.outputFormat === 'claude' && updateUsage) {
             try {
               const usage = claudeUsage(JSON.parse(line));

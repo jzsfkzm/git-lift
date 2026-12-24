@@ -76,6 +76,8 @@ The version picker uses the CLI's catalog where available. Claude shows suggeste
 
 Git Lift looks for `claude`, `codex`, `gemini`, `ollama`, and `llm` on your PATH. Set up authentication or download local models with the CLI first.
 
+While Codex or Claude works, the model panel shows its latest reported command or tool activity alongside the elapsed time. Activity is temporary and is not included in the saved conversation or commit proposals.
+
 Git Lift includes the active view, checkout, and selection with each question. For example, “rebase foo to bar” means replaying `foo` on top of `bar`. The assistant explains rebases and directs you to the Branches view for pushes.
 
 Use branch names when asking about history. “Current branch” means the checked-out branch; “selected branch” means the highlighted local branch. Selecting a branch or commit only changes what you are reviewing. A rebase rewrites the branch being replayed and leaves the destination branch in place, so take care when its commits have already been shared.

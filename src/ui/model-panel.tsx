@@ -117,6 +117,7 @@ export function ModelPanel({
   );
   const [question, setQuestion] = useState('');
   const [answer, setAnswer] = useState('');
+  const [activity, setActivity] = useState('');
   const [displayHistory, setDisplayHistory] = useState('');
   const [failure, setFailure] = useState('');
   const [busy, setBusy] = useState(false);
@@ -283,6 +284,7 @@ export function ModelPanel({
           setQuestion(current);
           setFailure('');
           setAnswer('');
+          setActivity('');
           const input = modelPrompt(
             context,
             history.current.slice(-32000),
@@ -304,6 +306,9 @@ export function ModelPanel({
               },
               workspace,
               updateUsage,
+              (text) => {
+                if (!controller.signal.aborted) setActivity(text);
+              },
             );
             if (!controller.signal.aborted) {
               updateThread(
@@ -517,7 +522,10 @@ export function ModelPanel({
         {busy && (
           <Working
             label={
-              /\S[^\n]*\n/.test(answer) ? 'Working...' : 'Waiting for model...'
+              activity ||
+              (/\S[^\n]*\n/.test(answer)
+                ? 'Working...'
+                : 'Waiting for model...')
             }
           />
         )}

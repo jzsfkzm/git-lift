@@ -125,6 +125,77 @@ describe('model commands', () => {
     );
     expect(answer.trim()).toBe(input);
   });
+  it.each([
+    [
+      'codex',
+      {
+        type: 'item.started',
+        item: { type: 'command_execution', command: 'git status' },
+      },
+      'Running: git status',
+    ],
+    [
+      'claude',
+      {
+        type: 'assistant',
+        message: { content: [{ type: 'tool_use', name: 'Read' }] },
+      },
+      'Using tool: Read',
+    ],
+  ] as const)(
+    'reports %s activity before the reply without adding it to the answer',
+    async (outputFormat, event, expected) => {
+      const repo = await createTempRepo();
+      try {
+        const final =
+          outputFormat === 'codex'
+            ? {
+                type: 'item.completed',
+                item: { type: 'agent_message', text: 'Done' },
+              }
+            : {
+                type: 'assistant',
+                message: { content: [{ type: 'text', text: 'Done' }] },
+              };
+        const provider: Provider = {
+          name: 'test',
+          command: process.execPath,
+          outputFormat,
+          args: [
+            '-e',
+            `const fs = require('node:fs');
+          console.log(${JSON.stringify(JSON.stringify(event))});
+          const timer = setInterval(() => {
+            if (!fs.existsSync('activity-seen')) return;
+            clearInterval(timer);
+            console.log(${JSON.stringify(JSON.stringify(final))});
+          }, 10);`,
+          ],
+        };
+        let answer = '';
+        const activity: string[] = [];
+        await runModel(
+          provider,
+          '',
+          'test',
+          AbortSignal.timeout(3000),
+          (text) => {
+            answer = text;
+          },
+          repo.dir,
+          undefined,
+          (text) => {
+            activity.push(text);
+            writeFileSync(repo.dir + '/activity-seen', 'yes');
+          },
+        );
+        expect(activity).toEqual([expected]);
+        expect(answer).toBe('Done');
+      } finally {
+        await repo.remove();
+      }
+    },
+  );
   it('reports a failing CLI’s stderr without terminal controls', async () => {
     const provider = {
       name: 'test',
