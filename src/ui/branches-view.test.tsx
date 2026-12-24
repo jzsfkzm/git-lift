@@ -173,6 +173,142 @@ describe('BranchesView', () => {
     await waitFor(() => expect(ui.screen()).toContain('Edit message'));
   });
 
+  it('moves the selected graph commit down and keeps it selected', async () => {
+    await createBranches();
+    await repo.git('switch', '--quiet', 'topic');
+    await repo.write('second.txt', 'second\n');
+    await repo.commitAll('second work');
+    const ui = await open();
+    await ui.press(keys.right);
+    await waitFor(() => expect(ui.screen()).toContain('u/d move'));
+    await ui.press('d');
+    await waitFor(() => expect(ui.screen()).toContain('Moved'));
+    expect(
+      (await repo.git('log', '-3', '--format=%s')).trim().split('\n'),
+    ).toEqual(['work on topic', 'second work', 'first commit']);
+    await waitFor(() => expect(ui.screen()).toContain('e edit message'));
+    await ui.press('e');
+    await waitFor(() => expect(ui.screen()).toContain('Edit message'));
+    expect(ui.screen()).toContain('second work');
+  });
+
+  it('shows both messages when squashing and cancels without changing refs', async () => {
+    await createBranches();
+    await repo.git('switch', '--quiet', 'topic');
+    await repo.write('second.txt', 'second\n');
+    await repo.commitAll('second work');
+    const original = (await repo.git('rev-parse', 'HEAD')).trim();
+    const ui = await open();
+    await ui.press(keys.right);
+    await waitFor(() => expect(ui.screen()).toContain('s squash'));
+    await ui.press('s');
+    await waitFor(() => expect(ui.screen()).toContain('Squash'));
+    expect(ui.screen()).toContain('work on topic');
+    expect(ui.screen()).toContain('second work');
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    await ui.press(keys.escape);
+    await waitFor(() => expect(ui.screen()).not.toContain('Squash'));
+    expect((await repo.git('rev-parse', 'HEAD')).trim()).toBe(original);
+    await waitFor(() => expect(ui.screen()).toContain('s squash'));
+    await ui.press('s');
+    await waitFor(() => expect(ui.screen()).toContain('Squash'));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    await ui.press(keys.ctrlU);
+    await ui.type('combined');
+    await ui.press(keys.enter);
+    await waitFor(() => expect(ui.screen()).toContain('Squashed'));
+    expect(
+      (await repo.git('log', '-2', '--format=%s')).trim().split('\n'),
+    ).toEqual(['combined', 'first commit']);
+  });
+
+  it.each(['move', 'squash'] as const)(
+    'keeps the selected commit visible while %s reloads the graph',
+    async (operation) => {
+      await createBranches();
+      await repo.git('switch', '--quiet', 'topic');
+      await repo.write('second.txt', 'second\n');
+      await repo.commitAll('second work');
+      const selected = (await repo.git('rev-parse', 'HEAD')).trim();
+      await repo.write('third.txt', 'third\n');
+      await repo.commitAll('third work');
+      const tip = (await repo.git('rev-parse', 'HEAD')).trim();
+      const actual = await openRepository(repo.dir);
+      let holdHistory = false;
+      let waiting = false;
+      let release!: () => void;
+      const resume = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const diffRequests: string[] = [];
+      const ui = await renderApp(repo, 'branches', {
+        columns: 180,
+        overrides: {
+          getHistory: async (options) => {
+            if (holdHistory) {
+              waiting = true;
+              await resume;
+            }
+            return actual.getHistory(options);
+          },
+          getCommitDiff: async (oid) => {
+            diffRequests.push(oid);
+            return actual.getCommitDiff(oid);
+          },
+          moveCommit: async (oid, direction) => {
+            const result = await actual.moveCommit(oid, direction);
+            holdHistory = true;
+            return result;
+          },
+          squashCommit: async (oid, message) => {
+            const result = await actual.squashCommit(oid, message);
+            holdHistory = true;
+            return result;
+          },
+        },
+      });
+      try {
+        await waitFor(() => expect(ui.screen()).not.toContain('Loading…'));
+        await ui.press(keys.right, keys.down);
+        await waitFor(() =>
+          expect(ui.pane('Diff').join('\n')).toContain('+second'),
+        );
+        await waitFor(() => expect(ui.screen()).toContain('u/d move'));
+        if (operation === 'squash') {
+          await ui.press('s');
+          await waitFor(() => expect(ui.screen()).toContain('Squash'));
+          await new Promise((resolve) => setTimeout(resolve, 100));
+          diffRequests.length = 0;
+          await ui.press(keys.enter);
+        } else {
+          diffRequests.length = 0;
+          await ui.press('d');
+        }
+        await waitFor(() => expect(waiting).toBe(true), 5000);
+        await new Promise((resolve) => setTimeout(resolve, 150));
+        expect(ui.pane('Diff').join('\n')).toContain('+second');
+        expect(diffRequests).not.toContain(tip);
+        expect(diffRequests.every((oid) => oid === selected)).toBe(true);
+        holdHistory = false;
+        release();
+        await waitFor(() =>
+          expect(ui.screen()).toContain(
+            operation === 'move' ? 'Moved' : 'Squashed',
+          ),
+        );
+        await waitFor(() => expect(ui.screen()).toContain('e edit message'));
+        await ui.press('e');
+        await waitFor(() => expect(ui.screen()).toContain('Edit message'));
+        expect(ui.screen()).toContain(
+          operation === 'move' ? 'second work' : 'work on topic',
+        );
+      } finally {
+        holdHistory = false;
+        release();
+      }
+    },
+  );
+
   it('moves between panes and shows the selected commit diff', async () => {
     await createBranches();
     const ui = await open();

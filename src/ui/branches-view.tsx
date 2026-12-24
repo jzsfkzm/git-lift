@@ -72,6 +72,8 @@ export function BranchesView({
   const [commitCursor, setCommitCursor] = useState<{
     branch: string | undefined;
     key: string;
+    /** Keep the old selection until the rewritten history has loaded. */
+    previousKey?: string;
   }>();
 
   const pushInfo = useLoader(repository.getPushInfo, revision);
@@ -290,10 +292,15 @@ export function BranchesView({
     row === worktreeRow ? WORKTREE : row.commit?.oid,
   );
   const selectable = keys.filter((key) => key !== undefined);
+  const matchingCursor =
+    commitCursor?.branch === branch?.ref ? commitCursor : undefined;
   const cursorKey =
-    commitCursor && commitCursor.branch === branch?.ref
-      ? commitCursor.key
-      : undefined;
+    matchingCursor &&
+    !selectable.includes(matchingCursor.key) &&
+    matchingCursor.previousKey &&
+    selectable.includes(matchingCursor.previousKey)
+      ? matchingCursor.previousKey
+      : matchingCursor?.key;
   const selectedKey =
     focus === 'branches'
       ? defaultKey
@@ -335,7 +342,7 @@ export function BranchesView({
       : []),
     'h all',
     ...(focus === 'branches' ? ['c commits'] : []),
-    ...(canEditMessage ? ['e edit message'] : []),
+    ...(canEditMessage ? ['e edit message', 'u/d move', 's squash'] : []),
     ...(focus === 'graph' && selectedKey === WORKTREE
       ? ['c prepare commits']
       : []),
@@ -473,6 +480,60 @@ export function BranchesView({
           branch?.name,
           'Prepare commits for all uncommitted changes, including staged, unstaged and untracked files. Group them into as many logical commits as appropriate.',
         );
+      } else if ((input === 'u' || input === 'd') && canEditMessage) {
+        const commit = rows[selectedRow]?.commit;
+        if (commit) {
+          run(
+            async () => {
+              const rewritten = await repository.moveCommit(
+                commit.oid,
+                input === 'u' ? 'up' : 'down',
+              );
+              setCommitCursor({
+                branch: branch?.ref,
+                key: rewritten,
+                previousKey: commit.oid,
+              });
+            },
+            `Moved ${commit.hash} ${input === 'u' ? 'up' : 'down'}`,
+          );
+        }
+      } else if (input === 's' && canEditMessage) {
+        const commit = rows[selectedRow]?.commit;
+        const parent =
+          commit?.parents.length === 1 ? commit.parents[0] : undefined;
+        if (commit && parent) {
+          run(async () => {
+            const [older, newer] = await Promise.all([
+              repository.getCommitMessage(parent),
+              repository.getCommitMessage(commit.oid),
+            ]);
+            ask({
+              kind: 'text',
+              label: `Squash ${commit.hash} into its parent`,
+              multiline: true,
+              initialValue: `${older}\n\n${newer}`,
+              onSubmit: (message) => {
+                run(async () => {
+                  const rewritten = await repository.squashCommit(
+                    commit.oid,
+                    message,
+                  );
+                  setCommitCursor({
+                    branch: branch?.ref,
+                    key: rewritten,
+                    previousKey: commit.oid,
+                  });
+                }, `Squashed ${commit.hash}`);
+              },
+            });
+          });
+        } else if (commit) {
+          notify({
+            kind: 'error',
+            text: 'Cannot squash a root or merge commit',
+          });
+        }
       } else if (input === 'e' && canEditMessage) {
         const commit = rows[selectedRow]?.commit;
         if (commit) {
@@ -490,7 +551,11 @@ export function BranchesView({
                     commit.oid,
                     edited,
                   );
-                  setCommitCursor({ branch: branch?.ref, key: rewritten });
+                  setCommitCursor({
+                    branch: branch?.ref,
+                    key: rewritten,
+                    previousKey: commit.oid,
+                  });
                 }, `Updated message for ${commit.hash}`);
               },
             });
