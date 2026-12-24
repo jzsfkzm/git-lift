@@ -298,19 +298,21 @@ export function createCommitPlans(
             }
           }
         }
-        await isolated('read-tree', stagedTree);
         for (const parts of partials.values()) {
-          for (const part of partialsFor(parts)) {
-            await runGit(
-              [
-                'apply',
-                '--cached',
-                '--whitespace=nowarn',
-                ...(part.zero ? ['--unidiff-zero'] : []),
-                '-',
-              ],
-              { ...options, input: part.patch },
-            );
+          for (let count = 1; count <= parts.length; count++) {
+            await isolated('read-tree', stagedTree);
+            for (const part of partialsFor(parts.slice(0, count))) {
+              await runGit(
+                [
+                  'apply',
+                  '--cached',
+                  '--whitespace=nowarn',
+                  ...(part.zero ? ['--unidiff-zero'] : []),
+                  '-',
+                ],
+                { ...options, input: part.patch },
+              );
+            }
           }
         }
         if (branch.oid) await isolated('read-tree', branch.oid);

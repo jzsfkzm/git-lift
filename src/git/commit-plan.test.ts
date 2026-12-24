@@ -96,6 +96,46 @@ describe('split commits', () => {
     expect(await repo.git('status', '--short')).toBe('');
   });
 
+  it('keeps adjacent replacements in order in intermediate commits', async () => {
+    await repo.write('file', 'one\ntwo\nend\n');
+    await repo.commitAll('base');
+    await repo.write('file', 'ONE\nTWO\nend\n');
+    const diff = (
+      await git.getDiff((await git.getStatus()).files[0]!, { staged: false })
+    ).split('\n');
+    const line = (value: string) => diff.indexOf(value) + 1;
+    const review = await git.reviewPlan([
+      {
+        message: 'one',
+        changes: [
+          {
+            path: 'file',
+            ranges: [
+              [line('-one'), line('-one')],
+              [line('+ONE'), line('+ONE')],
+            ],
+          },
+        ],
+      },
+      {
+        message: 'two',
+        changes: [
+          {
+            path: 'file',
+            ranges: [
+              [line('-two'), line('-two')],
+              [line('+TWO'), line('+TWO')],
+            ],
+          },
+        ],
+      },
+    ]);
+    await git.commitPlan(review, jest.fn());
+    expect(await repo.git('show', 'HEAD~:file')).toBe('ONE\ntwo\nend\n');
+    expect(await repo.git('show', 'HEAD:file')).toBe('ONE\nTWO\nend\n');
+    expect(await repo.git('status', '--short')).toBe('');
+  });
+
   it('rejects duplicate changed lines and ranges without changes', async () => {
     await repo.write('file', 'begin\nend\n');
     await repo.commitAll('base');

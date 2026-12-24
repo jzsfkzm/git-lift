@@ -64,37 +64,74 @@ export function partialPatch(
   let removed = 0;
   let restored: string | undefined;
   let skip = 0;
-  for (let i = hunk + 1; i < lines.length; i++) {
-    const line = lines[i]!;
-    if (!line || header.test(line)) break;
-    const selected = selectedRows.has(hunk) || selectedRows.has(i);
-    const prefix = line[0];
-    if (prefix !== ' ' && prefix !== '+' && prefix !== '-')
-      throw new Error('Unsupported patch format');
-    const content =
-      line.slice(1) + (lines[i + 1]?.startsWith('\\') ? '\n' + lines[++i] : '');
-    if (restored && (prefix === ' ' || (prefix === '+' && skip-- === 0))) {
-      body.push(restored);
-      restored = undefined;
+  if (typeof row !== 'number') {
+    const entries: { prefix: string; content: string; selected: boolean }[] =
+      [];
+    for (let i = hunk + 1; i < lines.length; i++) {
+      const line = lines[i]!;
+      if (!line || header.test(line)) break;
+      const prefix = line[0]!;
+      if (prefix !== ' ' && prefix !== '+' && prefix !== '-')
+        throw new Error('Unsupported patch format');
+      const selected = selectedRows.has(i);
+      const content =
+        line.slice(1) +
+        (lines[i + 1]?.startsWith('\\') ? '\n' + lines[++i] : '');
+      entries.push({ prefix, content, selected });
     }
-    if (prefix === ' ') {
-      body.push(' ' + content);
-      removed = 0;
-    } else if (prefix === (staged ? '+' : '-')) {
-      body.push((selected ? '-' : ' ') + content);
-    } else if (staged && !selectedRows.has(hunk)) {
-      // Git groups removals before additions. Restore the nth removed line
-      // after up to n-1 retained replacements in the same change block.
-      if (selected) {
-        restored = '+' + content;
-        skip = removed;
+    for (let i = 0; i < entries.length;) {
+      const item = entries[i]!;
+      if (item.prefix === ' ') {
+        body.push(' ' + item.content);
+        i++;
+        continue;
       }
-      removed++;
-    } else if (selected) {
-      body.push('+' + content);
+      const deletions: typeof entries = [];
+      const additions: typeof entries = [];
+      while (entries[i]?.prefix === '-') deletions.push(entries[i++]!);
+      while (entries[i]?.prefix === '+') additions.push(entries[i++]!);
+      for (let n = 0; n < Math.max(deletions.length, additions.length); n++) {
+        const deletion = deletions[n];
+        const addition = additions[n];
+        if (deletion)
+          body.push((deletion.selected ? '-' : ' ') + deletion.content);
+        if (addition?.selected) body.push('+' + addition.content);
+      }
     }
+  } else {
+    for (let i = hunk + 1; i < lines.length; i++) {
+      const line = lines[i]!;
+      if (!line || header.test(line)) break;
+      const selected = selectedRows.has(hunk) || selectedRows.has(i);
+      const prefix = line[0];
+      if (prefix !== ' ' && prefix !== '+' && prefix !== '-')
+        throw new Error('Unsupported patch format');
+      const content =
+        line.slice(1) +
+        (lines[i + 1]?.startsWith('\\') ? '\n' + lines[++i] : '');
+      if (restored && (prefix === ' ' || (prefix === '+' && skip-- === 0))) {
+        body.push(restored);
+        restored = undefined;
+      }
+      if (prefix === ' ') {
+        body.push(' ' + content);
+        removed = 0;
+      } else if (prefix === (staged ? '+' : '-')) {
+        body.push((selected ? '-' : ' ') + content);
+      } else if (staged && !selectedRows.has(hunk)) {
+        // Git groups removals before additions. Restore the nth removed line
+        // after up to n-1 retained replacements in the same change block.
+        if (selected) {
+          restored = '+' + content;
+          skip = removed;
+        }
+        removed++;
+      } else if (selected) {
+        body.push('+' + content);
+      }
+    }
+    if (restored) body.push(restored);
   }
-  if (restored) body.push(restored);
   const sourceCount = body.filter((line) => !line.startsWith('+')).length;
   const result = body.filter((line) => !line.startsWith('-'));
   const resultCount = result.length;
