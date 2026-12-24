@@ -43,6 +43,7 @@ export function App({ repository, initialView, modelPreferences }: AppProps) {
   const { isRawModeSupported: interactive } = useStdin();
   const { columns, rows } = useWindowSize();
   const [viewId, setViewId] = useState(initialView);
+  const [branchHints, setBranchHints] = useState<string>();
   const [visited, setVisited] = useState<ViewId[]>([initialView ?? 'branches']);
   const [prompt, setPrompt] = useState<Prompt>();
   const [matrix, setMatrix] = useState(false);
@@ -259,6 +260,7 @@ export function App({ repository, initialView, modelPreferences }: AppProps) {
               repository={repository}
               status={status.value}
               isActive={visible && interactive && !prompt && !panel && !matrix}
+              setHints={setBranchHints}
               revision={revision}
               staleBranches={staleBranches}
               width={columns}
@@ -334,7 +336,9 @@ export function App({ repository, initialView, modelPreferences }: AppProps) {
         <Box paddingX={1}>
           <Box flexGrow={1} flexShrink={1}>
             <Text dimColor wrap="truncate-end">
-              {view.hints}
+              {view.id === 'branches'
+                ? (branchHints ?? view.hints)
+                : view.hints}
             </Text>
           </Box>
           {/* The keys that work everywhere keep their place; a narrow

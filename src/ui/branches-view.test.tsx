@@ -708,6 +708,24 @@ describe('BranchesView', () => {
       });
     });
 
+    it('does not toggle commit display outside the branches pane', async () => {
+      await createLongHistory();
+      const ui = await open();
+      await waitFor(() => expect(ui.screen()).toContain('38 commits'));
+      await ui.press(keys.right);
+      await waitFor(() => expect(ui.screen()).not.toContain('38 commits'));
+      expect(ui.screen().split('\n').at(-1)).not.toContain('c commits');
+      await ui.press('c');
+      await ui.press(keys.right);
+      await waitFor(() =>
+        expect(ui.screen().split('\n').at(-1)).not.toContain('c commits'),
+      );
+      await ui.press('c');
+      await ui.press(keys.left);
+      await ui.press(keys.left);
+      await waitFor(() => expect(ui.screen()).toContain('38 commits'));
+    });
+
     it('scrolls to where the selected branch is', async () => {
       repo = await createTempRepo();
       await repo.write('file.txt', '');
@@ -858,6 +876,37 @@ describe('BranchesView', () => {
       (await repo.git('rev-parse', '--abbrev-ref', 'topic@{u}')).trim(),
     ).toBe('origin/topic');
     expect(await currentBranch()).toBe('main');
+  });
+
+  it('offers push for the checked-out branch and updates shortcuts as focus changes', async () => {
+    await createBranches();
+    const clone = await cloneTempRepo(repo);
+    others.push(clone);
+    await repo.git('switch', 'topic');
+    await clone.write('local.txt', 'local');
+    await clone.commitAll('local work');
+    const ui = await open(clone);
+    const shortcuts = () => ui.screen().split('\n').at(-1) ?? '';
+    await waitFor(() => expect(shortcuts()).toContain('P push'));
+    expect(shortcuts()).toContain('p pull');
+    expect(shortcuts()).not.toContain('m merge');
+    await ui.press(keys.right);
+    await waitFor(() => expect(shortcuts()).not.toContain('n new'));
+    expect(shortcuts()).toContain('P push');
+    await ui.press('P');
+    await waitFor(() =>
+      expect(ui.screen()).toContain('Push main to origin/main?'),
+    );
+    await ui.press('y');
+    await waitFor(() =>
+      expect(ui.screen()).toContain('Pushed main to origin/main'),
+    );
+    expect(await repo.git('rev-parse', 'main')).toBe(
+      await clone.git('rev-parse', 'main'),
+    );
+    await ui.press(keys.right);
+    await waitFor(() => expect(shortcuts()).not.toContain('P push'));
+    expect(shortcuts()).not.toContain('n new');
   });
 
   describe('checking out', () => {

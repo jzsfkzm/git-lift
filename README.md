@@ -42,7 +42,9 @@ The bottom of the screen shows the available actions for the current view. Destr
 
 **Branches** shows local branches alongside a graph of their history. The graph includes tracked remote branches and remote default branches; `h` toggles all remote branches, and `c` toggles the full commit history. Select a local branch and press Enter to check it out, `n` to create a branch from it, `R` to rename it, `d` to delete it, or `m` to merge it into the current branch. `D` forces deletion after confirmation. A branch whose upstream was deleted is marked `(remote gone)`.
 
-Press `f` to fetch all configured remotes without pruning. Press `p` to pull the checked-out branch from its configured upstream. Pull only fast-forwards; it refuses divergent history. Press `P` in the branch list to push the selected branch without checking it out. Review the destination and press `y` to push or `n` to cancel. Git Lift uses the tracked remote branch. For a first push, choose a remote if there are several. Git Lift pushes to the same branch name and sets its upstream. Pushes never force updates.
+Press `f` to fetch all configured remotes without pruning. Press `p` to pull the checked-out branch from its configured upstream. Pull only fast-forwards; it refuses divergent history. Press `P` in the branch list or graph to push the selected local branch without checking it out. The graph selection does not change which branch is pushed. Review the destination and press `y` to push or `n` to cancel. Git Lift uses the tracked remote branch. For a first push, choose a remote if there are several. Git Lift pushes to the same branch name and sets its upstream. Pushes never force updates.
+
+The Branches shortcut line changes with the focused pane and selected branch. Remote shortcuts appear after the remote configuration loads.
 
 An existing upstream can have a different name: if local `topic` tracks `origin/review`, pushing `topic` updates `review` on `origin`. A push publishes commits; it does not include staged or unstaged changes. If Git rejects the push because the remote has diverged, review and reconcile the histories before trying again.
 

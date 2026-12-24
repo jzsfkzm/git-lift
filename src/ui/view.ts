@@ -20,6 +20,8 @@ export type ViewProps = {
   status: RepoStatus | undefined;
   /** Whether key presses are meant for this view right now. */
   isActive: boolean;
+  /** Updates the bottom-line shortcuts for the visible view. */
+  setHints: (hints: string) => void;
   /** Goes up whenever the repository may have changed: time to reload. */
   revision: number;
   /**

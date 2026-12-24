@@ -1,5 +1,5 @@
 import { Box, Text, useInput } from 'ink';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Branch, Distance } from '../git/branches.js';
 import type { HistoryRow } from '../git/history.js';
 import { createAncestry } from './ancestry.js';
@@ -50,6 +50,7 @@ export function BranchesView({
   repository,
   status,
   isActive,
+  setHints,
   revision,
   staleBranches,
   width,
@@ -301,6 +302,39 @@ export function BranchesView({
           : selectable[0];
   const commitIndex = selectedKey ? selectable.indexOf(selectedKey) : 0;
   const selectedRow = selectedKey ? keys.indexOf(selectedKey) : -1;
+  const hints = [
+    '←/→ pane',
+    ...(focus === 'branches' && branch && !branch.current
+      ? ['enter checkout']
+      : focus === 'graph' &&
+          rows[selectedRow]?.commit &&
+          isSettled &&
+          !graph.error
+        ? ['enter checkout']
+        : []),
+    ...(pushInfo.value?.remotes.length && !pushInfo.isLoading
+      ? ['f fetch']
+      : []),
+    ...(status?.branch.upstream ? ['p pull'] : []),
+    ...((focus === 'branches' || focus === 'graph') &&
+    branch &&
+    pushInfo.value?.remotes.length &&
+    !pushInfo.isLoading
+      ? ['P push']
+      : []),
+    'h all',
+    ...(focus === 'branches' ? ['c commits'] : []),
+    ...(focus === 'branches' && branch
+      ? [
+          'n new',
+          'R rename',
+          ...(!branch.current ? ['d/D delete', 'm merge'] : []),
+        ]
+      : []),
+  ].join(' · ');
+  useEffect(() => {
+    setHints(hints);
+  }, [hints, setHints]);
   const pendingFiles = selectedKey === WORKTREE ? files : undefined;
   const loadDiff = useMemo(() => {
     if (pendingFiles) return () => repository.getUncommittedDiff(pendingFiles);
@@ -411,7 +445,7 @@ export function BranchesView({
         else scroll.scrollBy(scrolled);
       } else if (input === 'h') {
         setShowAll(!showAll);
-      } else if (input === 'c') {
+      } else if (input === 'c' && focus === 'branches') {
         setCollapsed(!isCollapsed);
       } else if (key.return && focus === 'graph') {
         const commit = rows[selectedRow]?.commit;
@@ -435,10 +469,10 @@ export function BranchesView({
         fetch();
       } else if (input === 'p') {
         pull();
+      } else if (input === 'P' && branch && focus !== 'diff') {
+        askPush(branch);
       } else if (!branch || focus !== 'branches') {
         // Every other key acts on the selected branch.
-      } else if (input === 'P') {
-        askPush(branch);
       } else if (key.return) {
         checkoutBranch(branch);
       } else if (input === 'n') {

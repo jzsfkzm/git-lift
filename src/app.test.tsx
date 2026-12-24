@@ -506,8 +506,10 @@ describe('App', () => {
   it('shows the keys of the view that is open, and the ones that always work', async () => {
     await createRepo();
     const ui = await renderApp(repo);
-    expect(lastLine(ui.screen())).toMatch(
-      /^ ←\/→ pane · enter checkout · .*J\/K scroll · r reload · esc quit$/,
+    await waitFor(() =>
+      expect(lastLine(ui.screen())).toMatch(
+        /^ ←\/→ pane · .*J\/K scroll · r reload · esc quit$/,
+      ),
     );
 
     await ui.press('3');
