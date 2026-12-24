@@ -18,6 +18,7 @@ export type Prompt =
   | {
       kind: 'confirm';
       question: string;
+      confirmWithEscape?: boolean;
       /** Called when the user answers yes. */
       onConfirm: () => void;
     };
@@ -240,7 +241,10 @@ function ConfirmPrompt({
   onClose: () => void;
 }) {
   useInput((input, key) => {
-    if (input === 'y' || input === 'Y') {
+    if (prompt.confirmWithEscape) {
+      onClose();
+      if (key.escape) prompt.onConfirm();
+    } else if (input === 'y' || input === 'Y') {
       onClose();
       prompt.onConfirm();
     } else if (input === 'n' || input === 'N' || key.escape) {
@@ -251,7 +255,11 @@ function ConfirmPrompt({
   return (
     <Text wrap="truncate-end">
       <Text color="yellow">{prompt.question}</Text>
-      <Text dimColor> y yes · n no</Text>
+      <Text dimColor>
+        {prompt.confirmWithEscape
+          ? ' esc quit · any other key cancel'
+          : ' y yes · n no'}
+      </Text>
     </Text>
   );
 }

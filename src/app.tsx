@@ -196,8 +196,13 @@ export function App({ repository, initialView, modelPreferences }: AppProps) {
         reload();
         // What the remotes have may have changed as well.
         setRemoteRequest((count) => count + 1);
-      } else if (input === 'q' || key.escape) {
-        exit();
+      } else if (key.escape) {
+        setPrompt({
+          kind: 'confirm',
+          question: 'Quit Git Lift?',
+          confirmWithEscape: true,
+          onConfirm: exit,
+        });
       }
     },
     // While a prompt is open, every key is an answer to it.
@@ -335,7 +340,7 @@ export function App({ repository, initialView, modelPreferences }: AppProps) {
           {/* The keys that work everywhere keep their place; a narrow
               terminal cuts the hints of the view instead. */}
           <Box flexShrink={0} marginLeft={1}>
-            <Text dimColor>/ ask · J/K scroll · r reload · q quit</Text>
+            <Text dimColor>/ ask · J/K scroll · r reload · esc quit</Text>
           </Box>
         </Box>
       )}

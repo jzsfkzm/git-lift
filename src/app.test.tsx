@@ -423,7 +423,7 @@ describe('App', () => {
     await createRepo();
     const ui = await renderApp(repo);
     expect(lastLine(ui.screen())).toMatch(
-      /^ ←\/→ pane · enter checkout · .*J\/K scroll · r reload · q quit$/,
+      /^ ←\/→ pane · enter checkout · .*J\/K scroll · r reload · esc quit$/,
     );
 
     await ui.press('3');
@@ -434,6 +434,23 @@ describe('App', () => {
       );
       expect(lastLine(ui.screen())).not.toContain('x matrix');
     });
+  });
+
+  it('only quits after escape and confirmation', async () => {
+    await createRepo();
+    const ui = await renderApp(repo);
+    await ui.press('q');
+    expect(ui.screen()).not.toContain('Quit Git Lift?');
+    await ui.press(keys.escape);
+    await waitFor(() => expect(ui.screen()).toContain('Quit Git Lift?'));
+    await ui.press('y');
+    await waitFor(() => expect(ui.screen()).not.toContain('Quit Git Lift?'));
+    await ui.press('3');
+    await waitFor(() => expect(ui.screen()).toContain('Stashes'));
+    await ui.press(keys.escape);
+    await waitFor(() => expect(ui.screen()).toContain('Quit Git Lift?'));
+    await ui.press(keys.escape);
+    await waitFor(() => expect(ui.stdin.listenerCount('readable')).toBe(0));
   });
 
   it('opens the animation with x and returns to the same selection with escape', async () => {
