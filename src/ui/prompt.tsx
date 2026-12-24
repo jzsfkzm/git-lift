@@ -204,15 +204,13 @@ function TextPrompt({
       value.slice(cursor + (value[cursor] === '\n' ? 0 : 1));
     const lines = wrap(display, columns, {
       hard: true,
-      wordWrap: false,
+      wordWrap: true,
       trim: false,
     }).split('\n');
-    const row =
-      wrap(before + ' ', columns, {
-        hard: true,
-        wordWrap: false,
-        trim: false,
-      }).split('\n').length - 1;
+    const row = Math.max(
+      0,
+      lines.findIndex((line) => line.includes('\u001b[7m')),
+    );
     const start = Math.max(0, row - multiline.rows + 1);
     return (
       <>

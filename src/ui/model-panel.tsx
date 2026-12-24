@@ -194,7 +194,7 @@ export function ModelPanel({
     Math.max(1, Math.floor(height / 2) - PANE_CHROME_ROWS - 1),
     wrap(draft + ' ', Math.max(1, width - 4), {
       hard: true,
-      wordWrap: false,
+      wordWrap: true,
       trim: false,
     }).split('\n').length,
   );

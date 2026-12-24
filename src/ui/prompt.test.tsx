@@ -285,6 +285,23 @@ describe('multiline prompt', () => {
       '!111111111122222222223333333333tail',
     );
   });
+
+  it('wraps words and keeps the cursor visible while editing', async () => {
+    const onSubmit = jest.fn<(value: string) => void>();
+    const ui = renderUi(
+      <PromptLine
+        prompt={{ kind: 'text', label: 'Ask', onSubmit }}
+        onClose={() => undefined}
+        multiline={{ width: 10, rows: 2, onChange: () => undefined }}
+      />,
+    );
+    await ui.type('hello world again');
+    await waitFor(() => expect(ui.screen()).toContain('world\nagain'));
+    await ui.press(keys.ctrlA);
+    await waitFor(() => expect(ui.screen()).toContain('hello'));
+    await ui.press(keys.enter);
+    expect(onSubmit).toHaveBeenCalledWith('hello world again');
+  });
 });
 
 describe('confirm prompt', () => {
