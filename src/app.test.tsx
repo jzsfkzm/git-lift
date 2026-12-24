@@ -213,6 +213,51 @@ describe('App', () => {
     }
   });
 
+  it('opens a saved thread at its latest message', async () => {
+    await createRepo();
+    const env = jest.replaceProperty(process, 'env', {
+      ...process.env,
+      GIT_LIFT_MODEL: JSON.stringify([
+        process.execPath,
+        '-e',
+        "console.log('oldest line\\n' + 'middle line\\n'.repeat(60) + 'latest line')",
+      ]),
+    });
+    try {
+      const ui = await renderApp(repo, 'staging', {
+        modelPreferences: join(repo.dir, 'settings', 'models.json'),
+      });
+      await waitFor(() =>
+        expect(ui.pane('Diff')).toContain(
+          'Nothing to commit, working tree clean',
+        ),
+      );
+      await ui.press('/');
+      await waitFor(() => expect(ui.screen()).toContain('Ask a model'));
+      await ui.press(keys.enter);
+      await ui.type('long thread');
+      await ui.press(keys.enter);
+      await waitFor(() => expect(ui.screen()).toContain('oldest line'));
+      await waitFor(() => expect(ui.screen()).toContain('ctrl+t threads'));
+      await ui.press('\u0014');
+      await waitFor(() =>
+        expect(ui.screen()).toContain('Conversation threads'),
+      );
+      await ui.press(keys.down, keys.enter);
+      await waitFor(() => expect(ui.screen()).toContain('latest line'));
+      expect(ui.screen()).not.toContain('oldest line');
+      await ui.press(keys.up);
+      await ui.press('\u0014');
+      await waitFor(() =>
+        expect(ui.screen()).toContain('Conversation threads'),
+      );
+      await ui.press(keys.down, keys.enter);
+      await waitFor(() => expect(ui.screen()).toContain('latest line'));
+    } finally {
+      env.restore();
+    }
+  });
+
   it('reviews a split plan before committing and allows exclusions', async () => {
     await createRepo();
     await repo.write('first', 'one');

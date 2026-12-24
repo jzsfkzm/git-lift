@@ -127,6 +127,8 @@ export function ModelPanel({
   const [active, setActive] = useState(() => newThread());
   const [threadPicker, setThreadPicker] = useState(false);
   const [threadIndex, setThreadIndex] = useState(0);
+  const [openedThread, setOpenedThread] = useState(0);
+  const [startAtEnd, setStartAtEnd] = useState(false);
   const history = useRef('');
   function updateThread(text: string, title?: string) {
     history.current = text;
@@ -150,6 +152,8 @@ export function ModelPanel({
       setFailure('Could not load threads: ' + storage.error);
   }
   function openThread(thread: Thread) {
+    setOpenedThread((value) => value + 1);
+    setStartAtEnd(true);
     setActive(thread);
     history.current = thread.history;
     setQuestion(thread.history ? thread.title : '');
@@ -208,11 +212,13 @@ export function ModelPanel({
     [content, width],
   );
   const scroll = useScroll(
-    switching ? 'picker' : question,
+    switching ? 'picker' : question + ':' + openedThread,
     lines.length,
     bodyHeight,
+    startAtEnd ? lines.length : 0,
   );
   function submit(value: string) {
+    setStartAtEnd(false);
     const controller = new AbortController();
     request.current = controller;
     setDraft('');
