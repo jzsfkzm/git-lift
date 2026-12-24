@@ -291,7 +291,7 @@ export function ModelPanel({
           let reply = '';
           let recorded = false;
           try {
-            await runModel(
+            const finalMessage = await runModel(
               provider,
               model,
               input,
@@ -315,7 +315,7 @@ export function ModelPanel({
                 current,
               );
               recorded = true;
-              const action = commitRequest(reply);
+              const action = commitRequest(finalMessage);
               if (action?.groups) {
                 const review = await reviewPlan(action.groups);
                 if (!controller.signal.aborted) {

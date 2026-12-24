@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
-import { symlink } from 'node:fs/promises';
+import { chmod, symlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { cleanup } from 'ink-testing-library';
 import type { Repository } from './git/repository.js';
@@ -290,6 +290,52 @@ describe('App', () => {
       expect(await repo.git('log', '-1', '--format=%s')).toBe('fix: second\n');
       await waitFor(() => expect(ui.screen()).toContain('pgup/pgdn scroll'));
       expect(await repo.git('status', '--short')).toBe('?? first\n');
+    } finally {
+      env.restore();
+    }
+  });
+
+  it('reviews and executes a split plan after streamed agent commentary', async () => {
+    await createRepo();
+    await repo.write('first', 'one');
+    await repo.write('second', 'two');
+    await repo.write(
+      '.git/bin/codex',
+      `#!${process.execPath}\n` +
+        `console.log(JSON.stringify({type:'item.completed',item:{type:'agent_message',text:'I will separate these changes.'}}));\n` +
+        `console.log(JSON.stringify({type:'item.completed',item:{type:'agent_message',text:JSON.stringify({commits:[{commit:'feat: first',paths:['first']},{commit:'fix: second',paths:['second']}]})}}));\n`,
+    );
+    await chmod(join(repo.dir, '.git/bin/codex'), 0o755);
+    await repo.write(
+      '.git/preferences.json',
+      JSON.stringify({ name: 'Codex', models: { Codex: 'gpt-6.1-test' } }),
+    );
+    const env = jest.replaceProperty(process, 'env', {
+      ...process.env,
+      PATH: join(repo.dir, '.git/bin') + ':' + process.env.PATH,
+      GIT_LIFT_MODEL: '',
+    });
+    try {
+      const ui = await renderApp(repo, 'staging', {
+        modelPreferences: join(repo.dir, '.git/preferences.json'),
+      });
+      await waitFor(() => expect(ui.screen()).toContain('Unstaged (2)'));
+      await waitFor(() => expect(ui.pane('Diff')).toContain('+one'));
+      await ui.press('/');
+      await waitFor(() => expect(ui.screen()).toContain('Ask Codex'));
+      await ui.type('split into commits');
+      await ui.press(keys.enter);
+      await waitFor(() => expect(ui.screen()).toContain('Review commits'));
+      expect(await repo.git('status', '--short')).toBe('?? first\n?? second\n');
+      await ui.press(keys.enter);
+      await waitFor(() =>
+        expect(ui.screen()).toContain('2 of 2 commits created'),
+      );
+      await waitFor(() => expect(ui.screen()).toContain('ctrl+t threads'));
+      expect(await repo.git('log', '-2', '--format=%s')).toBe(
+        'fix: second\nfeat: first\n',
+      );
+      expect(await repo.git('status', '--short')).toBe('');
     } finally {
       env.restore();
     }

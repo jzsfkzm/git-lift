@@ -235,6 +235,7 @@ export async function runModel(
   if (model && !template.includes('{model}'))
     args.push(...(provider.modelFlag ? [provider.modelFlag] : []), model);
   const cwd = workspace;
+  let finalMessage = '';
   await new Promise<void>((done, fail: (error: Error) => void) => {
     const child = spawn(
       provider.command,
@@ -252,6 +253,7 @@ export async function runModel(
     function receive(chunk: string) {
       if (!provider.outputFormat) {
         output += chunk;
+        finalMessage = output;
       } else {
         pending += chunk;
         let newline: number;
@@ -268,7 +270,10 @@ export async function runModel(
             }
           }
           const text = streamedText(line, provider.outputFormat);
-          if (text) output += (output ? '\n\n' : '') + text;
+          if (text) {
+            finalMessage = text;
+            output += (output ? '\n\n' : '') + text;
+          }
         }
       }
       if (output.length > 256000 || pending.length > 256000) {
@@ -323,6 +328,7 @@ export async function runModel(
       else done();
     });
   });
+  return cleanOutput(finalMessage);
 }
 
 export async function listModels(

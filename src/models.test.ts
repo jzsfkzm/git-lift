@@ -77,7 +77,7 @@ describe('model commands', () => {
       };
       const updates: string[] = [];
       try {
-        await runModel(
+        const finalMessage = await runModel(
           provider,
           '',
           'fix the patch',
@@ -94,6 +94,7 @@ describe('model commands', () => {
         expect(updates.at(-1)).toBe(
           'I will inspect the patch.\n\nThe fix is ready.',
         );
+        expect(finalMessage).toBe('The fix is ready.');
       } finally {
         await repo.remove();
       }
